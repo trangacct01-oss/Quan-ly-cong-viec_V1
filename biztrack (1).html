@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BizTrack - Quản Lý Công Việc Các Công Ty</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>body{font-family:'Nunito',sans-serif}.cs::-webkit-scrollbar{width:5px}.cs::-webkit-scrollbar-thumb{background:rgba(0,0,0,.15);border-radius:10px}</style></head>
+<body class="bg-[#F8F9FA] text-slate-800 min-h-screen pb-12 antialiased">
+<header class="bg-white/80 backdrop-blur-md sticky top-0 z-30 border-b border-slate-100 shadow-sm"><div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+<div class="flex items-center space-x-3"><div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center"><i class="fa-solid fa-building"></i></div>
+<div><h1 class="font-extrabold text-lg leading-none">BizTrack Dashboard</h1><p class="text-xs text-slate-400 mt-0.5">Theo dõi hạn kê khai & Mục tiêu từng Công ty</p></div></div>
+<div class="flex items-center space-x-2">
+<button onclick="openModal('globalDeadlineModal',fillGlobal)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-2 rounded-xl"><i class="fa-solid fa-calendar-days text-indigo-500"></i> <span class="hidden sm:inline">Cấu hình Hạn chung</span></button>
+<button onclick="openCompanyModal()" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl"><i class="fa-solid fa-plus"></i> Thêm Công Ty</button></div></div></header>
+
+<main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+<div class="bg-[#FEF4D5] text-[#7A5B04] border border-[#FBE39D] rounded-2xl p-4 space-y-3">
+<div class="flex items-center justify-between border-b border-[#FBE39D]/60 pb-2"><div class="font-bold text-sm"><i class="fa-solid fa-bell text-amber-600"></i> Cảnh báo & Lịch đến hạn quan trọng</div><span class="text-xs font-semibold bg-amber-200/60 px-2.5 py-1 rounded-full" id="urgentCountBadge">0 mục</span></div>
+<div id="urgentItemsList" class="space-y-2.5 max-h-56 overflow-y-auto cs"></div></div>
+
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-100 shadow-sm">
+<div class="flex flex-wrap gap-2 text-xs font-semibold"><span class="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-xl" id="totalCompaniesStat"></span><span class="bg-emerald-50 text-emerald-600 px-3 py-1 rounded-xl" id="totalTasksStat"></span><span class="bg-amber-50 text-amber-600 px-3 py-1 rounded-xl" id="pausedStat"></span><span class="bg-rose-50 text-rose-600 px-3 py-1 rounded-xl" id="overdueTasksStat"></span><select id="personFilter" onchange="renderCompanies()" class="px-2 py-1 bg-slate-50 rounded-xl border border-slate-200"><option value="">👤 Tất cả người làm</option></select></div>
+<input id="searchInput" oninput="renderCompanies()" placeholder="Tìm công ty hoặc việc..." class="w-full sm:w-64 px-3 py-1.5 bg-slate-50 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-400"></div>
+
+<div id="companyGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+<div id="emptyState" class="hidden text-center py-16 bg-white rounded-2xl border border-dashed border-slate-200"><h3 class="font-bold text-slate-700">Chưa có công ty nào</h3><p class="text-xs text-slate-400 mt-1">Bấm "Thêm Công Ty" để tạo ô theo dõi mới.</p></div>
+</main>
+
+<!-- Toast nhắc quay lại -->
+<datalist id="peopleList"></datalist>
+<div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] w-[92%] max-w-md hidden"></div>
+
+<!-- MODAL: Công ty -->
+<div id="companyModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-md w-full mx-4 shadow-2xl p-6 space-y-4">
+<div class="flex justify-between border-b border-slate-100 pb-3"><h3 class="font-bold" id="companyModalTitle"></h3><button onclick="closeModal('companyModal')" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<form onsubmit="handleCompanySubmit(event)" class="space-y-3 text-xs"><input type="hidden" id="companyId">
+<div><label class="block font-bold mb-1">Tên Công ty *</label><input id="companyName" required class="inp"></div>
+<div class="grid grid-cols-2 gap-3"><div><label class="block font-bold mb-1">Mã số thuế</label><input id="companyTaxCode" class="inp"></div>
+<div><label class="block font-bold mb-1">Icon</label><select id="companyIcon" class="inp"><option value="fa-building">🏢 Công ty</option><option value="fa-store">🏪 Cửa hàng</option><option value="fa-calculator">🧮 Kế toán</option><option value="fa-briefcase">💼 Thương mại</option><option value="fa-truck">🚚 Vận tải</option><option value="fa-utensils">🍽️ F&B</option></select></div></div>
+<div><label class="block font-bold mb-1">Mô tả ngắn</label><input id="companySubtitle" class="inp"></div>
+<div><label class="block font-bold mb-1">Màu Pastel</label><div class="grid grid-cols-6 gap-2" id="colorPickerContainer"></div><input type="hidden" id="companyBgColor"></div>
+<div class="flex justify-end space-x-2 pt-3 border-t border-slate-100"><button type="button" onclick="closeModal('companyModal')" class="px-4 py-2 font-bold text-slate-500">Hủy</button><button class="px-5 py-2 font-bold bg-slate-900 text-white rounded-xl">Lưu</button></div></form></div></div>
+
+<!-- MODAL: Công việc (thêm / sửa) -->
+<div id="taskModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-md w-full mx-4 shadow-2xl p-6 space-y-4">
+<div class="flex justify-between border-b border-slate-100 pb-3"><h3 class="font-bold" id="taskModalTitle"></h3><button onclick="closeModal('taskModal')" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<form onsubmit="handleTaskSubmit(event)" class="space-y-3 text-xs"><input type="hidden" id="taskCompanyId"><input type="hidden" id="taskId">
+<div><label class="block font-bold mb-1">Tên công việc *</label><input id="taskName" required placeholder="VD: Soạn hợp đồng ABC" class="inp"></div>
+<div><label class="block font-bold mb-1">Loại thời hạn</label><select id="taskDeadlineType" onchange="toggleDeadlineInputType()" class="inp font-semibold">
+<option value="custom">📅 Ngày hoàn thành cụ thể</option><option value="daily">🔁 Hàng ngày</option><option value="weekly">🗓️ Hàng tuần (hạn Chủ nhật)</option>
+<option value="Q1">🏛️ Hạn Thuế Quý 1</option><option value="Q2">🏛️ Hạn Thuế Quý 2</option><option value="Q3">🏛️ Hạn Thuế Quý 3</option><option value="Q4">🏛️ Hạn Thuế Quý 4</option><option value="YEAR">📊 Hạn BCTC Năm</option></select></div>
+<div id="customDateContainer"><label class="block font-bold mb-1">Hạn hoàn thành</label><input type="date" id="taskDueDate" class="inp"></div>
+<div><label class="block font-bold mb-1">Người phụ trách</label><input id="taskAssignee" list="peopleList" placeholder="VD: Lan (kế toán)" class="inp"></div>
+<div class="bg-slate-50 rounded-xl p-3 space-y-2"><label class="block font-bold">Khoảng cần hoàn thành <span class="font-normal text-slate-400">(tùy chọn, để theo dõi "làm đến ngày nào")</span></label><div class="grid grid-cols-2 gap-2"><input type="date" id="rangeStart" class="inp"><input type="date" id="rangeEnd" class="inp"></div><p class="text-[10px] text-slate-400">VD: nhập sổ ngân hàng từ 01/11 đến 30/11. Để trống nếu muốn tự kéo thanh %.</p></div>
+<div><label class="block font-bold mb-1">Ghi chú</label><input id="taskNote" class="inp"></div>
+<div class="flex justify-end space-x-2 pt-3 border-t border-slate-100"><button type="button" onclick="closeModal('taskModal')" class="px-4 py-2 font-bold text-slate-500">Hủy</button><button class="px-5 py-2 font-bold bg-indigo-600 text-white rounded-xl">Lưu</button></div></form></div></div>
+
+<!-- MODAL: Tạm dừng -->
+<div id="pauseModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-md w-full mx-4 shadow-2xl p-6 space-y-4">
+<div class="flex justify-between border-b border-slate-100 pb-3"><div><h3 class="font-bold">Tạm dừng công việc</h3><p class="text-[11px] text-slate-400" id="pauseTaskLabel"></p></div><button onclick="closeModal('pauseModal')" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<form onsubmit="handlePauseSubmit(event)" class="space-y-3 text-xs"><input type="hidden" id="pauseTaskId">
+<div><label class="block font-bold mb-1">Việc gì chen ngang?</label><input id="pauseReason" required placeholder="VD: Đi xuất hóa đơn cho khách" class="inp"></div>
+<div><label class="block font-bold mb-1">Nhắc tôi quay lại sau</label><select id="pauseRemind" class="inp"><option value="0">Khi xong việc khác (nhắc ngay khi tick hoàn thành 1 việc)</option><option value="30">30 phút</option><option value="60">1 giờ</option><option value="120">2 giờ</option></select></div>
+<div class="flex justify-end space-x-2 pt-3 border-t border-slate-100"><button type="button" onclick="closeModal('pauseModal')" class="px-4 py-2 font-bold text-slate-500">Hủy</button><button class="px-5 py-2 font-bold bg-amber-500 text-white rounded-xl">Tạm dừng</button></div></form></div></div>
+
+<!-- MODAL: Tiến độ / Bàn giao -->
+<div id="progressModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-md w-full mx-4 shadow-2xl p-6 space-y-4 max-h-[92vh] overflow-y-auto">
+<div class="flex justify-between border-b border-slate-100 pb-3"><div><h3 class="font-bold">Cập nhật tiến độ / Bàn giao</h3><p class="text-[11px] text-slate-400" id="progTaskLabel"></p></div><button onclick="closeModal('progressModal')" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<form onsubmit="handleProgressSubmit(event)" class="space-y-3 text-xs"><input type="hidden" id="progTaskId">
+<div id="progHistory" class="text-[11px] text-slate-500 space-y-1 bg-slate-50 rounded-xl p-2.5"></div>
+<div><label class="block font-bold mb-1">Người cập nhật *</label><input id="progBy" list="peopleList" required class="inp"></div>
+<div id="progDateWrap"><label class="block font-bold mb-1">Đã làm đến ngày</label><input type="date" id="progDoneUntil" class="inp"><p id="progRangeHint" class="text-[10px] text-slate-400 mt-1"></p></div>
+<div id="progPctWrap"><label class="block font-bold mb-1">Hoàn thành: <b id="progPctVal"></b></label><input type="range" id="progPct" min="0" max="100" step="5" oninput="progPctVal.innerText=this.value+'%'" class="w-full accent-indigo-600"></div>
+<div><label class="block font-bold mb-1">Ghi chú bàn giao</label><input id="progNote" placeholder="VD: Đã nhập hết 25/11, còn thiếu sao kê VCB" class="inp"></div>
+<div><label class="block font-bold mb-1">Giao cho (người làm tiếp)</label><input id="progAssignee" list="peopleList" placeholder="Để trống = giữ nguyên người phụ trách" class="inp"></div>
+<div class="flex justify-end space-x-2 pt-3 border-t border-slate-100"><button type="button" onclick="closeModal('progressModal')" class="px-4 py-2 font-bold text-slate-500">Hủy</button><button class="px-5 py-2 font-bold bg-emerald-600 text-white rounded-xl">Lưu tiến độ</button></div></form></div></div>
+
+<!-- MODAL: Hạn chung -->
+<div id="globalDeadlineModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-md w-full mx-4 shadow-2xl p-6 space-y-4">
+<div class="flex justify-between border-b border-slate-100 pb-3"><div><h3 class="font-bold">Cấu Hình Thời Hạn Chung</h3><p class="text-[11px] text-slate-400">Việc chọn hạn chung sẽ tự cập nhật theo mốc này</p></div><button onclick="closeModal('globalDeadlineModal')" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<form onsubmit="handleGlobalDeadlineSubmit(event)" class="space-y-3 text-xs" id="gdForm"></form></div></div>
+
+<style>.inp{width:100%;padding:.6rem .85rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:.75rem;outline:none}.inp:focus{border-color:#6366f1}.modal.flex{display:flex}</style>
+
+<script>
+const PASTEL_COLORS=[
+{bg:'bg-[#EBF7EE]',text:'text-[#1E5631]',titleText:'text-[#1B4D2E]',barBg:'bg-[#C1E7C4]',barFill:'bg-[#38A169]'},
+{bg:'bg-[#FDF3E7]',text:'text-[#9C4221]',titleText:'text-[#7B341E]',barBg:'bg-[#FBD38D]',barFill:'bg-[#DD6B20]'},
+{bg:'bg-[#EBF8FF]',text:'text-[#2B6CB0]',titleText:'text-[#1A365D]',barBg:'bg-[#BEE3F8]',barFill:'bg-[#3182CE]'},
+{bg:'bg-[#E6FFFA]',text:'text-[#234E52]',titleText:'text-[#1D4044]',barBg:'bg-[#B2F5EA]',barFill:'bg-[#319795]'},
+{bg:'bg-[#FAF5FF]',text:'text-[#6B46C1]',titleText:'text-[#4A5568]',barBg:'bg-[#E9D8FD]',barFill:'bg-[#805AD5]'},
+{bg:'bg-[#FFF5F7]',text:'text-[#B83280]',titleText:'text-[#702459]',barBg:'bg-[#FED7E2]',barFill:'bg-[#D53F8C]'}];
+const GD_LABELS={Q1:'Hạn Kê Khai Quý 1',Q2:'Hạn Kê Khai Quý 2',Q3:'Hạn Kê Khai Quý 3',Q4:'Hạn Kê Khai Quý 4',YEAR:'Hạn Báo Cáo Tài Chính Năm'};
+const TYPE_LABEL={daily:'Hàng ngày',weekly:'Hàng tuần'};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+let globalDeadlines=load('biz_global_deadlines',{Q1:'2026-05-04',Q2:'2026-07-31',Q3:'2026-11-02',Q4:'2027-02-01',YEAR:'2027-03-31'});
+const DEFAULT_COMPANIES=[
+{id:'c1',name:'Công ty TNHH Đầu tư Nam Long',taxCode:'0314589221',subtitle:'Kê khai Thuế Quý & Thu thập chứng từ',icon:'fa-building',bgColor:'bg-[#EBF7EE]',tasks:[
+{id:'t1',name:'Nộp Tờ khai Thuế Quý 3',deadlineType:'Q3',dueDate:'2026-11-02',note:'Chờ kế toán chốt hóa đơn',done:false},
+{id:'t2',name:'Nộp Tiền Thuế TNDN Tạm tính',deadlineType:'custom',dueDate:'2026-12-05',note:'Số tiền 45.000.000đ',done:false},
+{id:'t3',name:'Kiểm tra hóa đơn đầu vào',deadlineType:'custom',dueDate:'2026-10-15',note:'Đã hoàn thành 100%',done:true}]},
+{id:'c2',name:'Công ty CP Công Nghệ Sao Mai',taxCode:'0108923412',subtitle:'Dịch vụ Phần mềm & Kế toán GTGT',icon:'fa-calculator',bgColor:'bg-[#FDF3E7]',tasks:[
+{id:'t4',name:'Báo cáo Thuế Quý 4',deadlineType:'Q4',dueDate:'2027-02-01',note:'Đang gom hóa đơn',done:false},
+{id:'t5',name:'Đối soát công nợ khách hàng',deadlineType:'custom',dueDate:'2026-12-10',note:'Còn thiếu 3 đối tác',done:false}]},
+{id:'c3',name:'Cửa Hàng Thương Mại An Gia',taxCode:'8392019482',subtitle:'Hộ kinh doanh kê khai theo quý',icon:'fa-store',bgColor:'bg-[#EBF8FF]',tasks:[
+{id:'t6',name:'Nộp Thuế TNCN & GTGT Quý 3',deadlineType:'Q3',dueDate:'2026-11-02',note:'Cần xử lý trước ngày 30',done:true}]}];
+let companies=load('biz_companies',DEFAULT_COMPANIES);
+function save(){localStorage.setItem('biz_companies',JSON.stringify(companies));localStorage.setItem('biz_global_deadlines',JSON.stringify(globalDeadlines))}
+
+// ---------- Ngày tháng ----------
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const todayStr=()=>ymd(new Date());
+const parseD=s=>{const p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2])};
+const fmt=s=>{if(!s)return'';const p=s.split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:s};
+function daysDiff(s){const t=new Date();t.setHours(0,0,0,0);return Math.round((parseD(s)-t)/864e5)}
+function sundayOfWeek(){const d=new Date();d.setDate(d.getDate()+(7-d.getDay())%7);return ymd(d)}
+// Hạn thực tế của việc (tự tính cho hàng ngày/hàng tuần/hạn chung)
+function effDue(t){
+  if(t.deadlineType==='daily')return todayStr();
+  if(t.deadlineType==='weekly')return sundayOfWeek();
+  if(t.deadlineType&&t.deadlineType!=='custom'&&globalDeadlines[t.deadlineType])return globalDeadlines[t.deadlineType];
+  return t.dueDate;
+}
+const isRecurring=t=>t.deadlineType==='daily'||t.deadlineType==='weekly';
+// Việc lặp: hoàn thành theo chu kỳ (hôm nay / tuần này), sang chu kỳ mới tự mở lại
+const isDone=t=>isRecurring(t)?t.doneKey===effDue(t):!!t.done;
+const esc=s=>s?String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;'):'';
+const findTask=id=>{for(const c of companies){const t=c.tasks.find(x=>x.id===id);if(t)return{c,t}}return null};
+
+// ---------- Modal ----------
+function openModal(id,cb){const m=document.getElementById(id);if(cb)cb();m.classList.remove('hidden');m.classList.add('flex')}
+function closeModal(id){const m=document.getElementById(id);m.classList.add('hidden');m.classList.remove('flex')}
+
+// ---------- Công ty ----------
+function renderColorPicker(){document.getElementById('colorPickerContainer').innerHTML=PASTEL_COLORS.map(c=>`<button type="button" onclick="selectColor('${c.bg}')" data-color="${c.bg}" class="color-btn w-8 h-8 rounded-full ${c.bg} border-2 border-slate-300"></button>`).join('')}
+function selectColor(bg){document.getElementById('companyBgColor').value=bg;document.querySelectorAll('.color-btn').forEach(b=>b.classList.toggle('ring-2',b.dataset.color===bg));document.querySelectorAll('.color-btn').forEach(b=>b.classList.toggle('ring-indigo-600',b.dataset.color===bg))}
+function openCompanyModal(id=null){
+  document.querySelector('#companyModal form').reset();selectColor(PASTEL_COLORS[0].bg);
+  const c=id&&companies.find(x=>x.id===id);
+  document.getElementById('companyModalTitle').innerText=c?'Sửa Thông Tin Công Ty':'Thêm Công Ty Mới';
+  document.getElementById('companyId').value=c?c.id:'';
+  if(c){companyName.value=c.name;companyTaxCode.value=c.taxCode||'';companyIcon.value=c.icon||'fa-building';companySubtitle.value=c.subtitle||'';selectColor(c.bgColor||PASTEL_COLORS[0].bg)}
+  openModal('companyModal');
+}
+function handleCompanySubmit(e){
+  e.preventDefault();const id=companyId.value;
+  const data={name:companyName.value.trim(),taxCode:companyTaxCode.value.trim(),icon:companyIcon.value,subtitle:companySubtitle.value.trim(),bgColor:companyBgColor.value};
+  if(id){Object.assign(companies.find(c=>c.id===id),data)}else{companies.push({id:'c_'+Date.now(),...data,tasks:[]})}
+  save();closeModal('companyModal');renderCompanies();
+}
+function deleteCompany(id){if(confirm('Xóa Công ty này và toàn bộ dữ liệu liên quan?')){companies=companies.filter(c=>c.id!==id);save();renderCompanies()}}
+
+// ---------- Công việc: thêm / sửa ----------
+function toggleDeadlineInputType(){customDateContainer.classList.toggle('hidden',taskDeadlineType.value!=='custom')}
+function openTaskModal(companyId,taskId=null){
+  document.querySelector('#taskModal form').reset();
+  taskCompanyId.value=companyId;taskId_=taskId;
+  document.getElementById('taskId').value=taskId||'';
+  taskDueDate.value=todayStr();
+  const f=taskId&&findTask(taskId);
+  document.getElementById('taskModalTitle').innerText=f?'Sửa Công Việc':'Thêm Nhiệm Vụ Mới';
+  if(f){const t=f.t;taskName.value=t.name;taskDeadlineType.value=t.deadlineType||'custom';taskDueDate.value=t.dueDate||todayStr();taskNote.value=t.note||'';taskAssignee.value=t.assignee||'';rangeStart.value=t.rangeStart||'';rangeEnd.value=t.rangeEnd||''}
+  toggleDeadlineInputType();openModal('taskModal');
+}
+let taskId_=null;
+function handleTaskSubmit(e){
+  e.preventDefault();
+  const type=taskDeadlineType.value,id=document.getElementById('taskId').value;
+  const data={name:taskName.value.trim(),deadlineType:type,note:taskNote.value.trim(),assignee:taskAssignee.value.trim(),rangeStart:rangeStart.value,rangeEnd:rangeEnd.value};
+  data.dueDate=type==='custom'?taskDueDate.value:effDue({deadlineType:type});
+  if(id){
+    const f=findTask(id);
+    if(f){
+      const changed=f.t.deadlineType!==type||f.t.dueDate!==data.dueDate;
+      Object.assign(f.t,data);recalcPct(f.t);
+      if(changed){f.t.done=false;delete f.t.doneKey} // đổi hạn → mở lại việc
+    }
+  }else{
+    const c=companies.find(x=>x.id===taskCompanyId.value);
+    if(c)c.tasks.push({id:'t_'+Date.now(),...data,done:false});
+  }
+  save();closeModal('taskModal');renderCompanies();
+}
+function deleteTask(cid,tid){const c=companies.find(x=>x.id===cid);if(c){c.tasks=c.tasks.filter(t=>t.id!==tid);save();renderCompanies()}}
+
+function toggleTaskDone(id){
+  const f=findTask(id);if(!f)return;const t=f.t;
+  const nowDone=!isDone(t);
+  if(isRecurring(t)){if(nowDone)t.doneKey=effDue(t);else delete t.doneKey}else t.done=nowDone;
+  if(nowDone){delete t.paused;if(hasRange(t)){t.doneUntil=t.rangeEnd;recalcPct(t)}} // xong thì bỏ trạng thái tạm dừng
+  save();renderCompanies();
+  if(nowDone)remindPaused(t.id);
+}
+
+// ---------- Tạm dừng / Việc chen ngang ----------
+function openPauseModal(id){
+  const f=findTask(id);if(!f)return;
+  document.querySelector('#pauseModal form').reset();
+  pauseTaskId.value=id;pauseTaskLabel.innerText=f.c.name+' • '+f.t.name;
+  openModal('pauseModal');
+}
+function handlePauseSubmit(e){
+  e.preventDefault();const f=findTask(pauseTaskId.value);if(!f)return;
+  const mins=+pauseRemind.value;
+  f.t.paused={at:Date.now(),reason:pauseReason.value.trim(),remindAt:mins?Date.now()+mins*60000:null,notified:false};
+  save();closeModal('pauseModal');renderCompanies();
+}
+function resumeTask(id){const f=findTask(id);if(f){delete f.t.paused;save();hideToast();renderCompanies()}}
+function pausedList(){const r=[];companies.forEach(c=>c.tasks.forEach(t=>{if(t.paused&&!isDone(t)&&matchP(t))r.push({c,t})}));return r}
+function ago(ts){const m=Math.floor((Date.now()-ts)/60000);return m<1?'vừa xong':m<60?m+' phút trước':m<1440?Math.floor(m/60)+' giờ trước':Math.floor(m/1440)+' ngày trước'}
+
+// Toast nhắc quay lại việc đang dở
+let toastTimer=null;
+function showToast(html){const t=document.getElementById('toast');t.innerHTML=html;t.classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(hideToast,20000)}
+function hideToast(){document.getElementById('toast').classList.add('hidden')}
+function remindPaused(exceptId){
+  const p=pausedList().filter(x=>x.t.id!==exceptId);if(!p.length)return;
+  p.sort((a,b)=>a.t.paused.at-b.t.paused.at);const x=p[0];
+  showToast(`<div class="bg-amber-500 text-white rounded-2xl shadow-2xl p-4 text-xs space-y-2"><div class="font-extrabold text-sm"><i class="fa-solid fa-rotate-left"></i> Xong việc chen ngang rồi!</div>
+  <div>Bạn đang làm dở: <b>${esc(x.t.name)}</b> (${esc(x.c.name)})${p.length>1?` và ${p.length-1} việc khác`:''}. Quay lại tiếp không?</div>
+  <div class="flex gap-2 justify-end"><button onclick="hideToast()" class="px-3 py-1.5 rounded-lg bg-white/20 font-bold">Để sau</button><button onclick="resumeTask('${x.t.id}')" class="px-3 py-1.5 rounded-lg bg-white text-amber-700 font-bold">Tiếp tục ngay</button></div></div>`);
+}
+// Nhắc theo giờ đã hẹn
+setInterval(()=>{pausedList().forEach(({c,t})=>{const p=t.paused;if(p.remindAt&&!p.notified&&Date.now()>=p.remindAt){p.notified=true;save();renderCompanies();remindPaused(null);try{if(window.Notification&&Notification.permission==='granted')new Notification('Quay lại công việc',{body:t.name})}catch(e){}}})},30000);
+
+// ---------- Hạn chung ----------
+function fillGlobal(){gdForm.innerHTML=Object.keys(GD_LABELS).map(k=>`<div><label class="block font-bold mb-1">${GD_LABELS[k]}</label><input type="date" id="gd_${k}" required value="${globalDeadlines[k]}" class="inp"></div>`).join('')+`<div class="flex justify-end space-x-2 pt-3 border-t border-slate-100"><button type="button" onclick="closeModal('globalDeadlineModal')" class="px-4 py-2 font-bold text-slate-500">Đóng</button><button class="px-5 py-2 font-bold bg-indigo-600 text-white rounded-xl">Cập nhật toàn bộ</button></div>`}
+function handleGlobalDeadlineSubmit(e){
+  e.preventDefault();Object.keys(GD_LABELS).forEach(k=>globalDeadlines[k]=document.getElementById('gd_'+k).value);
+  syncGlobal();closeModal('globalDeadlineModal');renderCompanies();
+}
+function syncGlobal(){companies.forEach(c=>c.tasks.forEach(t=>{if(t.deadlineType&&t.deadlineType!=='custom'&&!isRecurring(t)&&globalDeadlines[t.deadlineType])t.dueDate=globalDeadlines[t.deadlineType]}));save()}
+
+// ---------- Hiển thị ----------
+function dueBadge(t){
+  const due=effDue(t);
+  if(isDone(t))return{cls:'text-emerald-600 font-medium',txt:''};
+  const d=daysDiff(due);
+  if(d<0)return{cls:'text-rose-600 font-bold',txt:`(Quá hạn ${-d} ngày)`};
+  if(d===0)return{cls:'text-rose-600 font-bold',txt:'(Hạn hôm nay)'};
+  return{cls:'text-slate-500',txt:`(Còn ${d} ngày)`};
+}
+function renderCompanies(){
+  refreshPeople();const grid=companyGrid,q=searchInput.value.toLowerCase().trim();
+  grid.innerHTML='';let total=0,over=0,pausedN=0;const urgent=[];
+  const list=companies.filter(c=>(!pfv()||c.tasks.some(matchP))&&(c.name.toLowerCase().includes(q)||(c.taxCode||'').toLowerCase().includes(q)||c.tasks.some(t=>t.name.toLowerCase().includes(q))));
+  emptyState.classList.toggle('hidden',list.length>0);
+  companies.forEach(c=>c.tasks.forEach(t=>{
+    if(!matchP(t))return;total++;if(isDone(t))return;
+    if(t.paused){pausedN++;return}
+    const d=daysDiff(effDue(t)),p=getPct(t),L=lastLog(t),stale=!!(L&&p<100&&Date.now()-L.at>864e5);if(d<0)over++;if(d<=7||stale)urgent.push({...t,companyName:c.name,days:d,due:effDue(t),pct:p,stale,lastAt:L&&L.at});
+  }));
+  totalCompaniesStat.innerText=companies.length+' Công ty';totalTasksStat.innerText=total+' Nhiệm vụ';
+  pausedStat.innerText=pausedN+' Tạm dừng';overdueTasksStat.innerText=over+' Quá hạn';
+  renderBanner(urgent);list.forEach(c=>grid.appendChild(createCard(c)));
+}
+function renderBanner(urgent){
+  const paused=pausedList().sort((a,b)=>a.t.paused.at-b.t.paused.at);
+  urgentCountBadge.innerText=(urgent.length+paused.length)+' mục';
+  if(!urgent.length&&!paused.length){urgentItemsList.innerHTML='<p class="text-xs italic text-amber-800/70">Không có việc nào sắp đến hạn trong 7 ngày tới. Tất cả đều ổn!</p>';return}
+  const pHtml=paused.map(({c,t})=>{const ov=t.paused.remindAt&&Date.now()>=t.paused.remindAt;return `
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between text-xs ${ov?'bg-amber-300/70 border-amber-500':'bg-amber-100/80 border-amber-300'} p-2.5 rounded-xl border gap-2">
+  <div><i class="fa-solid fa-pause text-amber-700"></i> <b class="text-amber-900">Đang dở:</b> <b>${esc(c.name)}</b> • ${esc(t.name)}<span class="text-slate-600"> — bị chen bởi "${esc(t.paused.reason)}" (${ago(t.paused.at)})</span>${ov?' <b class="text-rose-700">⏰ Đến giờ quay lại!</b>':''}</div>
+  <button onclick="resumeTask('${t.id}')" class="self-end bg-amber-500 hover:bg-amber-600 text-white font-bold px-3 py-1 rounded-lg text-[11px] whitespace-nowrap">Tiếp tục</button></div>`}).join('');
+  urgent.sort((a,b)=>a.days-b.days);
+  const uHtml=urgent.map(i=>{
+    const s=i.days<0?`<span class="text-rose-700 font-bold">(Quá hạn ${-i.days} ngày)</span>`:i.days===0?`<span class="text-rose-600 font-bold">(Hôm nay là hạn!)</span>`:`<span class="text-amber-800 font-semibold">(Còn ${i.days} ngày)</span>`;
+    return `<div class="flex flex-col sm:flex-row sm:items-center justify-between text-xs bg-white/60 p-2.5 rounded-xl border border-amber-200/50 gap-2">
+    <div><b class="text-amber-900">${esc(i.companyName)}</b> • <b>${esc(i.name)}</b> <span class="bg-white/70 px-1.5 rounded-full font-bold">${i.assignee?'👤 '+esc(i.assignee):'⚠ Chưa phân công'}</span> <b>${i.pct}%</b>${i.stale?` <span class="text-rose-700 font-bold">• chưa cập nhật tiến độ ${ago(i.lastAt)}</span>`:''}${i.note?`<span class="text-slate-500"> - ${esc(i.note)}</span>`:''} ${fmt(i.due)} ${s}</div>
+    <button onclick="openProgressModal('${i.id}')" class="self-end sm:ml-auto bg-white hover:bg-amber-50 text-amber-900 font-bold px-3 py-1 rounded-lg border border-amber-300 text-[11px] whitespace-nowrap">Cập nhật</button><button onclick="toggleTaskDone('${i.id}')" class="self-end bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-3 py-1 rounded-lg border border-amber-300 text-[11px] whitespace-nowrap">Đã xử lý</button></div>`}).join('');
+  urgentItemsList.innerHTML=pHtml+uHtml;
+}
+function createCard(c){
+  const cs=PASTEL_COLORS.find(x=>x.bg===c.bgColor)||PASTEL_COLORS[0];
+  const total=c.tasks.length,done=c.tasks.filter(isDone).length,pct=total?Math.round(done/total*100):0;
+  const tasks=c.tasks.filter(matchP).map(t=>{
+    const b=dueBadge(t),dn=isDone(t),due=effDue(t),tag=TYPE_LABEL[t.deadlineType];
+    const ps=t.paused&&!dn;
+    return `<div class="flex items-start justify-between text-xs group/item py-1 ${ps?'bg-amber-100/70 rounded-lg px-1.5':''}">
+    <div class="flex items-start space-x-2 min-w-0 pr-2"><input type="checkbox" ${dn?'checked':''} onchange="toggleTaskDone('${t.id}')" class="mt-0.5 w-3.5 h-3.5 accent-indigo-600 cursor-pointer">
+    <div class="min-w-0"><p class="font-bold leading-snug ${dn?'line-through opacity-50':''}">${esc(t.name)}${tag?` <span class="text-[9px] bg-white/80 text-slate-600 px-1.5 py-0.5 rounded-full font-bold">${tag}</span>`:''}</p>
+    ${t.note?`<p class="text-[11px] text-slate-500 truncate">${esc(t.note)}</p>`:''}
+    ${ps?`<p class="text-[10px] text-amber-700 font-bold"><i class="fa-solid fa-pause"></i> Tạm dừng: ${esc(t.paused.reason)} (${ago(t.paused.at)})</p>`:''}
+    <p class="text-[10px] ${b.cls}">${fmt(due)} ${b.txt}</p>${prog(t)}</div></div>
+    <div class="flex items-center opacity-60 group-hover/item:opacity-100 transition shrink-0">
+    ${dn?'':ps?`<button onclick="resumeTask('${t.id}')" class="p-1 text-amber-700 hover:text-amber-900" title="Tiếp tục"><i class="fa-solid fa-play text-xs"></i></button>`:`<button onclick="openPauseModal('${t.id}')" class="p-1 text-slate-400 hover:text-amber-600" title="Tạm dừng / Có việc chen ngang"><i class="fa-solid fa-pause text-xs"></i></button>`}
+    ${dn?'':`<button onclick="openProgressModal('${t.id}')" class="p-1 text-slate-400 hover:text-emerald-600" title="Cập nhật tiến độ / bàn giao"><i class="fa-solid fa-bars-progress text-xs"></i></button>`}<button onclick="openTaskModal('${c.id}','${t.id}')" class="p-1 text-slate-400 hover:text-indigo-600" title="Sửa"><i class="fa-solid fa-pen text-xs"></i></button>
+    <button onclick="deleteTask('${c.id}','${t.id}')" class="p-1 text-slate-400 hover:text-rose-500" title="Xóa"><i class="fa-solid fa-xmark text-xs"></i></button></div></div>`}).join('');
+  const el=document.createElement('div');
+  el.className=`${cs.bg} rounded-3xl p-5 border border-black/5 shadow-sm hover:shadow-md transition flex flex-col justify-between space-y-4 group`;
+  el.innerHTML=`<div class="space-y-3"><div class="flex items-start justify-between"><div class="flex items-center space-x-2.5">
+  <div class="w-9 h-9 rounded-2xl bg-white/80 shadow-sm flex items-center justify-center ${cs.text}"><i class="fa-solid ${c.icon}"></i></div>
+  <div><h3 class="font-extrabold ${cs.titleText} text-base leading-snug">${esc(c.name)}</h3><p class="text-[11px] ${cs.text} font-medium opacity-80">${c.taxCode?'MST: '+esc(c.taxCode):'Chưa nhập MST'}</p></div></div>
+  <div class="flex items-center opacity-0 group-hover:opacity-100 transition"><button onclick="openCompanyModal('${c.id}')" class="p-1.5 text-slate-400 hover:text-slate-700" title="Sửa công ty"><i class="fa-solid fa-pen text-xs"></i></button><button onclick="deleteCompany('${c.id}')" class="p-1.5 text-slate-400 hover:text-rose-600" title="Xóa công ty"><i class="fa-solid fa-trash text-xs"></i></button></div></div>
+  ${c.subtitle?`<p class="text-xs text-slate-600 font-medium">${esc(c.subtitle)}</p>`:''}
+  <div class="space-y-1.5"><div class="flex justify-between text-[11px] font-bold ${cs.text}"><span>Tiến độ mục tiêu</span><span>${done}/${total} (${pct}%)</span></div>
+  <div class="w-full ${cs.barBg} rounded-full h-2 overflow-hidden"><div class="${cs.barFill} h-2 rounded-full transition-all" style="width:${pct}%"></div></div></div></div>
+  <div class="space-y-2 pt-2 border-t border-black/5"><div class="flex justify-between items-center"><span class="text-[11px] font-extrabold uppercase tracking-wider ${cs.text} opacity-75">Nhiệm vụ & Thời hạn</span>
+  <button onclick="openTaskModal('${c.id}')" class="text-[11px] font-bold ${cs.text} hover:underline"><i class="fa-solid fa-plus text-[10px]"></i> Thêm việc</button></div>
+  <div class="space-y-1 max-h-48 overflow-y-auto cs pr-1">${tasks||'<p class="text-xs text-slate-400 italic py-1">Chưa có nhiệm vụ nào</p>'}</div></div>`;
+  return el;
+}
+// ---------- Phân công & Tiến độ ----------
+const pfv=()=>{const e=document.getElementById('personFilter');return e?e.value:''};
+const matchP=t=>!pfv()||(t.assignee||'')===pfv();
+const lastLog=t=>t.log&&t.log.length?t.log[t.log.length-1]:null;
+const hasRange=t=>!!(t.rangeStart&&t.rangeEnd&&t.rangeStart<=t.rangeEnd);
+const dayN=(a,b)=>Math.round((parseD(b)-parseD(a))/864e5);
+const addDay=s=>{const d=parseD(s);d.setDate(d.getDate()+1);return ymd(d)};
+function recalcPct(t){
+  if(!hasRange(t))return;
+  if(t.doneUntil&&t.doneUntil>=t.rangeStart){const u=t.doneUntil>t.rangeEnd?t.rangeEnd:t.doneUntil;t.pct=Math.round((dayN(t.rangeStart,u)+1)/(dayN(t.rangeStart,t.rangeEnd)+1)*100)}else t.pct=0;
+  t.pKey=effDue(t);
+}
+function getPct(t){if(isDone(t))return 100;if(isRecurring(t)&&t.pKey!==effDue(t))return 0;return Math.max(0,Math.min(100,t.pct||0))}
+function refreshPeople(){
+  const set=new Set();companies.forEach(c=>c.tasks.forEach(t=>{if(t.assignee)set.add(t.assignee);(t.log||[]).forEach(l=>l.by&&set.add(l.by))}));
+  const names=[...set].sort(),sel=document.getElementById('personFilter'),cur=sel.value;
+  sel.innerHTML='<option value="">👤 Tất cả người làm</option>'+names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  sel.value=names.includes(cur)?cur:'';
+  document.getElementById('peopleList').innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');
+}
+function logText(L){return [L.doneUntil?'làm đến '+fmt(L.doneUntil):L.pct+'%',L.note].filter(Boolean).map(esc).join(' — ')}
+function prog(t){
+  const dn=isDone(t),p=getPct(t),L=lastLog(t);
+  const col=dn?'bg-emerald-500':daysDiff(effDue(t))<0?'bg-rose-500':'bg-indigo-500';
+  let h=`<div class="text-[10px] mt-0.5"><i class="fa-solid fa-user text-slate-400"></i> ${t.assignee?`<b class="text-indigo-700">${esc(t.assignee)}</b>`:'<b class="text-rose-600">Chưa phân công</b>'}</div>`;
+  h+=`<div class="flex items-center gap-1.5 mt-1"><div class="flex-1 bg-white/70 rounded-full h-1.5 overflow-hidden"><div class="${col} h-1.5 rounded-full transition-all" style="width:${p}%"></div></div><span class="text-[10px] font-bold">${p}%</span></div>`;
+  if(hasRange(t)&&!dn){const next=t.doneUntil?(t.doneUntil<t.rangeEnd?addDay(t.doneUntil):null):t.rangeStart;
+    h+=`<p class="text-[10px] text-slate-600">Cần: ${fmt(t.rangeStart)} → ${fmt(t.rangeEnd)} • Đã làm đến: <b>${t.doneUntil?fmt(t.doneUntil):'chưa bắt đầu'}</b>${next?` • <b class="text-indigo-700">Làm tiếp từ ${fmt(next)}</b>`:''}</p>`}
+  if(L&&!dn)h+=`<p class="text-[10px] text-slate-500">📝 ${esc(L.by)} (${ago(L.at)}): ${logText(L)}</p>`;
+  return h;
+}
+function openProgressModal(id){
+  const f=findTask(id);if(!f)return;const t=f.t;
+  document.querySelector('#progressModal form').reset();
+  progTaskId.value=id;progTaskLabel.innerText=f.c.name+' • '+t.name;
+  progBy.value=localStorage.getItem('biz_last_user')||'';progAssignee.value=t.assignee||'';
+  const r=hasRange(t);progDateWrap.classList.toggle('hidden',!r);progPctWrap.classList.toggle('hidden',r);
+  if(r){progDoneUntil.value=t.doneUntil||'';progDoneUntil.min=t.rangeStart;progDoneUntil.max=t.rangeEnd;progRangeHint.innerText=`Mốc cần hoàn thành: ${fmt(t.rangeStart)} → ${fmt(t.rangeEnd)}. Thanh % tự tính theo ngày.`}
+  else{progPct.value=getPct(t);progPctVal.innerText=progPct.value+'%'}
+  const log=(t.log||[]).slice(-4).reverse();
+  progHistory.innerHTML=log.length?'<b>Lịch sử bàn giao gần đây:</b>'+log.map(l=>`<div>• ${esc(l.by)}, ${new Date(l.at).toLocaleString('vi-VN')}: ${logText(l)}</div>`).join(''):'Chưa có cập nhật tiến độ nào.';
+  openModal('progressModal');
+}
+function handleProgressSubmit(e){
+  e.preventDefault();const f=findTask(progTaskId.value);if(!f)return;const t=f.t;
+  if(hasRange(t)){if(!progDoneUntil.value){alert('Hãy chọn ngày đã làm đến');return}t.doneUntil=progDoneUntil.value;recalcPct(t)}
+  else{t.pct=+progPct.value;t.pKey=effDue(t)}
+  const by=progBy.value.trim();localStorage.setItem('biz_last_user',by);
+  const na=progAssignee.value.trim();if(na)t.assignee=na;
+  t.log=(t.log||[]).concat({at:Date.now(),by,pct:t.pct||0,doneUntil:hasRange(t)?t.doneUntil:null,note:progNote.value.trim()}).slice(-15);
+  if((t.pct||0)>=100&&!isDone(t)){if(isRecurring(t))t.doneKey=effDue(t);else t.done=true;delete t.paused}
+  save();closeModal('progressModal');renderCompanies();
+}
+
+window.onload=()=>{renderColorPicker();syncGlobal();renderCompanies();try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}};
+setInterval(renderCompanies,60000);
+</script></body></html>
