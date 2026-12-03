@@ -501,7 +501,7 @@ function renderPeoplePanel(){
 }
 
 // ---------- Kết nối máy chủ Google Apps Script ----------
-const API_URL='https://script.google.com/macros/s/AKfycbz-tvVKwWBG9OC52VVU66JU2l-JxEOLEKqIEg4MK2QAEJhk5GXITx-yVdsusquWATiXfw/exec';
+const API_URL='https://script.google.com/macros/s/AKfycbzmGnmxbSfRluOlp_G-SqRH5mSxEhyXxEVOw8xWHml4DqCV0k60_vRhp9U_6MIpuzyIVQ/exec';
 let ME=null,TOKEN=null,PEOPLE=[],baseC={},baseT={},baseM='',dirty=false,inflight=false,again=false,syncTimer=null,retryTimer=null;
 const isStaff=()=>!!ME&&ME.role!=='admin';
 const sj=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
