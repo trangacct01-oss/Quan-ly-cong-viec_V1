@@ -33,6 +33,8 @@
 <div id="peoplePanel" class="adm-only hidden bg-white p-3.5 rounded-2xl border border-slate-100 shadow-sm"></div>
 <div class="flex justify-end"><button id="viewBtn" onclick="toggleView()" class="text-xs font-bold bg-white border border-slate-200 px-3 py-1.5 rounded-xl"></button></div>
 <div id="companyGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+<details id="doneBox" class="bg-white rounded-2xl border border-slate-200 p-3 text-xs"><summary class="cursor-pointer font-bold text-sm" id="doneTitle">Đã hoàn thành</summary>
+<div class="flex flex-wrap gap-2 my-2"><select id="doneCo" onchange="renderDone()" class="border border-slate-200 rounded-xl px-2 py-1"></select><select id="doneWho" onchange="renderDone()" class="border border-slate-200 rounded-xl px-2 py-1"></select></div><div id="doneList" class="space-y-1 max-h-96 overflow-y-auto cs"></div></details>
 <div id="emptyState" class="hidden text-center py-16 bg-white rounded-2xl border border-dashed border-slate-200"><h3 class="font-bold text-slate-700">Chưa có công ty nào</h3><p class="text-xs text-slate-400 mt-1">Bấm "Thêm Công Ty" để tạo ô theo dõi mới.</p></div>
 </main>
 
@@ -158,7 +160,19 @@ function mInfo(t){
   const pend=ps.filter(p=>!(t.doneP||{})[p]);
   return{p:pend[0]||ps[ps.length-1],done:!pend.length,pend};
 }
+// Lịch sử kỳ đã xong: {k: kỳ hoặc hạn, at: ngày làm xong, by: người tick}
+function histOf(t){
+  const m={};
+  if(t.deadlineType==='monthly')Object.entries(t.doneP||{}).forEach(([k,at])=>m[k]={k,at,by:''});
+  else if(t.doneKey)m[t.doneKey]={k:t.doneKey,at:'',by:''};
+  (t.hist||[]).forEach(h=>m[h.k]=h);
+  return Object.values(m).sort((a,b)=>a.k.localeCompare(b.k));
+}
+const curKey=t=>t.deadlineType==='monthly'?mInfo(t).p:effDue(t);
 function setDone(t,on){
+  const by=ME?ME.name:'';
+  if(isRecurring(t)){const k=curKey(t),h=histOf(t).filter(x=>x.k!==k);if(on)h.push({k,at:todayStr(),by});t.hist=h.slice(-60)}
+  else if(on)t.doneBy=by;else delete t.doneBy;
   if(t.deadlineType==='monthly'){const m={...t.doneP},p=mInfo(t).p;if(on)m[p]=todayStr();else delete m[p];t.doneP=m}
   else if(isRecurring(t)){if(on)t.doneKey=effDue(t);else delete t.doneKey}
   else{t.done=on;if(on)t.doneAt=todayStr();else delete t.doneAt}
@@ -340,6 +354,7 @@ function renderCompanies(){
   const isList=viewMode==='list';viewBtn.innerText=isList?'Xem dạng thẻ':'Xem dạng bảng';
   grid.className=isList?'space-y-2':'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5';
   list.forEach(c=>grid.appendChild(isList?createRow(c,!!q):createCard(c)));
+  renderDone();
 }
 function renderBanner(urgent){
   const paused=pausedList().sort((a,b)=>a.t.paused.at-b.t.paused.at);
@@ -362,7 +377,7 @@ function renderBanner(urgent){
 function createCard(c){
   const cs=PASTEL_COLORS.find(x=>x.bg===c.bgColor)||PASTEL_COLORS[0];
   const vt=c.tasks.filter(matchP),total=vt.length,done=vt.filter(isDone).length,pct=total?Math.round(done/total*100):0;
-  const tasks=c.tasks.filter(matchP).map(t=>{
+  const tasks=c.tasks.filter(t=>matchP(t)&&!isDone(t)).sort((a,b)=>(effDue(a)||'9999').localeCompare(effDue(b)||'9999')).map(t=>{
     const b=dueBadge(t),dn=isDone(t),due=effDue(t),mi=t.deadlineType==='monthly'?mInfo(t):null,lf=lateFine(t),tag=mi?'Hàng tháng, '+kyLabel(mi.p):TYPE_LABEL[t.deadlineType]||(catOf(t)&&catOf(t).rec?'Hàng tháng, '+kyLabel(due.slice(0,7)).replace('Kỳ','hạn'):'');
     const ps=t.paused&&!dn;
     return `<div class="flex items-start justify-between text-xs group/item py-1 ${lf?'bg-rose-100 rounded-lg px-1.5':ps?'bg-amber-100/70 rounded-lg px-1.5':''}">
@@ -386,9 +401,27 @@ function createCard(c){
   <div class="w-full ${cs.barBg} rounded-full h-2 overflow-hidden"><div class="${cs.barFill} h-2 rounded-full transition-all" style="width:${pct}%"></div></div></div></div>
   <div class="space-y-2 pt-2 border-t border-black/5"><div class="flex justify-between items-center"><span class="text-[11px] font-extrabold uppercase tracking-wider ${cs.text} opacity-75">Nhiệm vụ & Thời hạn</span>
   <span class="flex gap-3 adm-only"><button onclick="openBundleModal('${c.id}')" class="text-[11px] font-bold ${cs.text} hover:underline"><i class="fa-solid fa-list-check text-[10px]"></i> Bộ báo cáo năm</button><button onclick="openTaskModal('${c.id}')" class="text-[11px] font-bold ${cs.text} hover:underline"><i class="fa-solid fa-plus text-[10px]"></i> Thêm việc</button></span></div>
-  <div class="tl space-y-1 max-h-48 overflow-y-auto cs pr-1">${tasks||'<p class="text-xs text-slate-400 italic py-1">Chưa có nhiệm vụ nào</p>'}</div></div>`;
+  <div class="tl space-y-1 max-h-48 overflow-y-auto cs pr-1">${tasks||`<p class="text-xs text-slate-400 italic py-1">${total?'Không còn việc dở':'Chưa có nhiệm vụ nào'}</p>`}</div>${c.tasks.length?`<button onclick="showDone('${c.id}')" class="text-[11px] font-bold ${cs.text} underline">Đã hoàn thành (${done}) và lịch sử</button>`:''}</div>`;
   return el;
 }
+function fillSel(el,all,items){const cur=el.value;el.innerHTML=`<option value="">${all}</option>`+items.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');el.value=items.some(i=>i[0]===cur)?cur:''}
+function renderDone(){
+  fillSel(doneCo,'Tất cả công ty',companies.map(c=>[c.id,c.name]));
+  const names=new Set();companies.forEach(c=>c.tasks.forEach(t=>{if(t.assignee)names.add(t.assignee);histOf(t).forEach(h=>h.by&&names.add(h.by))}));
+  fillSel(doneWho,'Tất cả người làm',[...names].sort().map(n=>[n,n]));
+  const now=[],old=[],who=doneWho.value;
+  companies.forEach(c=>{if(doneCo.value&&c.id!==doneCo.value)return;c.tasks.forEach(t=>{
+    if(!matchP(t))return;const dn=isDone(t),cur=dn&&isRecurring(t)?curKey(t):'',h=histOf(t);
+    if(dn){const x=h.find(y=>y.k===cur);now.push({c,t,live:true,k:cur,at:x?x.at:t.doneAt||'',by:(x?x.by:t.doneBy)||t.assignee||''})}
+    h.forEach(x=>{if(x.k!==cur&&(isRecurring(t)))old.push({c,t,k:x.k,at:x.at,by:x.by||t.assignee||''})});
+  })});
+  const f=a=>a.filter(r=>!who||r.by===who||r.t.assignee===who).sort((a,b)=>(b.at||b.k).localeCompare(a.at||a.k));
+  const row=r=>`<div class="flex items-start gap-2 bg-slate-50 rounded-xl p-2">${r.live?`<input type="checkbox" checked onchange="toggleTaskDone('${r.t.id}')" title="Mở lại việc">`:''}<div class="flex-1 min-w-0"><b>${esc(r.c.name)}</b>: ${esc(r.t.name)}${r.k?` (${r.t.deadlineType==='monthly'?kyLabel(r.k):'hạn '+fmt(r.k)})`:''}<p class="text-slate-500">${r.at?'Xong '+fmt(r.at):'Không rõ ngày xong'}${r.by?', '+esc(r.by):''}</p></div>${r.live?`<button onclick="deleteTask('${r.c.id}','${r.t.id}')" class="adm-only text-rose-500" title="Xóa"><i class="fa-solid fa-xmark"></i></button>`:''}</div>`;
+  const a=f(now),b=f(old);
+  doneTitle.innerText=`Đã hoàn thành (${a.length})`;
+  doneList.innerHTML=(a.map(row).join('')||'<p class="text-slate-400">Chưa có việc hoàn thành.</p>')+(b.length?`<p class="font-bold pt-2">Lịch sử các kỳ trước (${b.length})</p>`+b.slice(0,300).map(row).join(''):'');
+}
+function showDone(cid){renderDone();doneCo.value=cid;renderDone();doneBox.open=true;doneBox.scrollIntoView({behavior:'smooth'})}
 function toggleView(){viewMode=viewMode==='list'?'card':'list';localStorage.setItem('qlcv_view',viewMode);renderCompanies()}
 function createRow(c,forceOpen){
   const ts=c.tasks.filter(matchP),done=ts.filter(isDone).length,late=ts.filter(t=>!isDone(t)&&daysDiff(effDue(t))<0).length,sum=ts.reduce((a,t)=>a+lateFine(t),0);
@@ -560,6 +593,8 @@ function sanitizeImport(d){
       const dt=t.deadlineType,ok=okTypes.includes(dt)||(typeof dt==='string'&&dt.startsWith('R:')&&CAT[dt.slice(2)]);
       const o={id:tid,name:str(t.name),deadlineType:ok?dt:'custom',dueDate:isDate(t.dueDate)?t.dueDate:todayStr(),note:str(t.note),done:!!t.done,assignee:str(t.assignee,100)};
       if(dt==='monthly'){o.day=Math.min(28,Math.max(1,Math.round(+t.day)||20));o.off=t.off===0?0:1;if(isYM(t.start))o.start=t.start;o.doneP=Object.fromEntries(Object.entries(t.doneP||{}).filter(([p,v])=>isYM(p)&&isDate(v)))}
+      if(t.doneBy)o.doneBy=str(t.doneBy,100);
+      if(Array.isArray(t.hist))o.hist=t.hist.filter(h=>h&&(isDate(h.k)||isYM(h.k))).slice(-60).map(h=>({k:h.k,at:isDate(h.at)?h.at:'',by:str(h.by,100)}));
       if(t.fine!=null)o.fine=Math.max(0,+t.fine||0);
       ['doneAt','doneKey','rangeStart','rangeEnd','doneUntil','pKey'].forEach(f=>{if(isDate(t[f]))o[f]=t[f]});
       if(t.pct!==undefined)o.pct=clampPct(t.pct);
