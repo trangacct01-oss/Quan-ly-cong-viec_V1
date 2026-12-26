@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quản lý công việc</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>body{font-family:'Nunito',sans-serif}.cs::-webkit-scrollbar{width:5px}.cs::-webkit-scrollbar-thumb{background:rgba(0,0,0,.15);border-radius:10px}</style></head>
+<body class="bg-[#F8F9FA] text-slate-800 min-h-screen pb-12 antialiased">
+<header class="bg-white/90 backdrop-blur-md sticky top-0 z-30 border-b border-slate-100 shadow-sm"><div class="max-w-6xl mx-auto px-4 min-h-16 py-2 flex flex-wrap gap-2 items-center justify-between">
+<div class="flex items-center space-x-3"><div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center"><i class="fa-solid fa-building"></i></div>
+<div><h1 class="font-extrabold text-lg leading-none">Quản lý công việc</h1><p class="text-xs text-slate-500 mt-1" id="monthTitle"></p></div></div>
+<div class="flex flex-wrap items-center gap-2">
+<span id="syncState" class="text-xs font-bold text-slate-400"></span><span id="userChip" class="hidden text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-2 rounded-xl"></span>
+<div id="dataWrap" class="adm-only relative"><button onclick="toggleDataMenu(event)" aria-label="Quản lý" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold px-3 py-2 rounded-xl"><i class="fa-solid fa-gear"></i> <span class="hidden sm:inline">Quản lý</span></button>
+<div id="dataMenu" onclick="this.classList.add('hidden')" class="hidden absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-100 p-1.5 z-40 text-sm font-bold">
+<button onclick="openCompanyModal()" class="mi"><i class="fa-solid fa-building text-amber-600"></i> Thêm công ty</button>
+<button onclick="openUsersModal()" class="mi"><i class="fa-solid fa-users text-indigo-500"></i> Nhân sự & tài khoản</button>
+<button onclick="openModal('globalDeadlineModal',fillGlobal)" class="mi"><i class="fa-solid fa-calendar-days text-indigo-500"></i> Lịch báo cáo & mức phạt</button>
+<button onclick="openModal('fineModal',initFine)" class="mi"><i class="fa-solid fa-money-bill-wave text-rose-600"></i> Tổng hợp phạt</button>
+<div class="border-t border-slate-100 my-1"></div>
+<button onclick="exportData()" class="mi"><i class="fa-solid fa-file-arrow-down text-slate-500"></i> Sao lưu ra file</button>
+<button onclick="document.getElementById('importFile').click()" class="mi"><i class="fa-solid fa-file-arrow-up text-slate-500"></i> Khôi phục từ file</button>
+</div>
+<input type="file" id="importFile" accept=".json,application/json" class="hidden" onchange="importData(this)"></div>
+<button onclick="openTaskModal()" class="adm-only bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold px-4 py-2 rounded-xl"><i class="fa-solid fa-plus"></i> Thêm việc</button>
+<button id="logoutBtn" onclick="logout()" title="Đăng xuất" aria-label="Đăng xuất" class="hidden bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold px-3 py-2 rounded-xl"><i class="fa-solid fa-right-from-bracket"></i></button></div></div></header>
+
+<main class="max-w-6xl mx-auto px-4 py-5 space-y-4">
+<div id="tabs" class="flex gap-2 overflow-x-auto cs pb-1"></div>
+<div class="flex flex-wrap items-center gap-2">
+<input id="searchInput" oninput="renderCompanies()" placeholder="Tìm công ty hoặc việc..." class="flex-1 min-w-[180px] px-3 py-2 bg-white text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-400">
+<select id="personFilter" onchange="renderCompanies()" aria-label="Lọc theo người làm" class="adm-only px-3 py-2 bg-white text-sm rounded-xl border border-slate-200"></select>
+<button id="viewBtn" onclick="toggleView()" class="hidden md:block text-sm font-bold bg-white border border-slate-200 px-3 py-2 rounded-xl"></button></div>
+<div id="hintBar" class="hidden text-sm rounded-xl px-4 py-2.5 bg-indigo-50 text-indigo-900"></div>
+<div id="companyGrid"></div>
+<div id="doneBox" class="hidden bg-white rounded-2xl border border-slate-200 p-4 text-sm space-y-3">
+<select id="doneCo" onchange="renderDone()" aria-label="Lọc theo công ty" class="border border-slate-200 rounded-xl px-3 py-2"></select><div id="doneList" class="space-y-1.5"></div></div>
+<div id="emptyState" class="hidden text-center py-14 px-4 bg-white rounded-2xl border border-dashed border-slate-200"><h3 class="font-bold text-slate-700" id="emptyTitle"></h3><p class="text-sm text-slate-500 mt-1" id="emptyText"></p></div>
+</main>
+
+<!-- Toast nhắc quay lại -->
+<datalist id="peopleList"></datalist>
+<div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] w-[92%] max-w-md hidden"></div>
+
+<!-- MODAL: Công ty -->
+<div id="companyModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-md w-full mx-4 shadow-2xl p-6 space-y-4">
+<div class="flex justify-between border-b border-slate-100 pb-3"><h3 class="font-bold" id="companyModalTitle"></h3><button onclick="closeModal('companyModal')" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<form onsubmit="handleCompanySubmit(event)" class="space-y-3 text-xs"><input type="hidden" id="companyId">
+<div><label class="block font-bold mb-1">Tên Công ty *</label><input id="companyName" required class="inp"></div>
+<div class="grid grid-cols-2 gap-3"><div><label class="block font-bold mb-1">Mã số thuế</label><input id="companyTaxCode" class="inp"></div>
+<div><label class="block font-bold mb-1">Icon</label><select id="companyIcon" class="inp"><option value="fa-building">🏢 Công ty</option><option value="fa-store">🏪 Cửa hàng</option><option value="fa-calculator">🧮 Kế toán</option><option value="fa-briefcase">💼 Thương mại</option><option value="fa-truck">🚚 Vận tải</option><option value="fa-utensils">🍽️ F&B</option></select></div></div>
+<div class="grid grid-cols-2 gap-3"><div><label class="block font-bold mb-1">Loại hình</label><select id="companyEntity" class="inp"><option value="DN">🏢 Doanh nghiệp (DN)</option><option value="HKD">🏪 Hộ kinh doanh (HKD)</option></select></div>
+<div><label class="block font-bold mb-1">Kỳ khai thuế GTGT</label><select id="companyMode" class="inp"><option value="Q">Theo QUÝ</option><option value="M">Theo THÁNG</option></select></div></div>
+<div><label class="block font-bold mb-1">Mô tả ngắn</label><input id="companySubtitle" class="inp"></div>
+<div><label class="block font-bold mb-1">Màu Pastel</label><div class="grid grid-cols-6 gap-2" id="colorPickerContainer"></div><input type="hidden" id="companyBgColor"></div>
+<div class="flex justify-end space-x-2 pt-3 border-t border-slate-100"><button type="button" onclick="closeModal('companyModal')" class="px-4 py-2 font-bold text-slate-500">Hủy</button><button class="px-5 py-2 font-bold bg-slate-900 text-white rounded-xl">Lưu</button></div></form></div></div>
+
+<!-- MODAL: Công việc (thêm / sửa) -->
+<div id="taskModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-lg w-full mx-4 shadow-2xl p-6 space-y-4 max-h-[92vh] overflow-y-auto">
+<div class="flex justify-between border-b border-slate-100 pb-3"><h3 class="font-bold" id="taskModalTitle"></h3><button onclick="closeModal('taskModal')" aria-label="Đóng" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<form onsubmit="handleTaskSubmit(event)" class="space-y-4 text-sm"><input type="hidden" id="taskId"><input type="hidden" id="taskKind">
+<div><label for="taskName" class="block font-bold mb-1">Tên công việc *</label><input id="taskName" required onchange="nameToPeriod()" placeholder="VD: Nhập ngân hàng" class="inp"></div>
+<div id="coBox"><div class="flex justify-between mb-1"><span class="font-bold">Công ty *</span><button type="button" onclick="checkAllCo()" class="text-indigo-600 font-bold text-xs">Chọn / bỏ tất cả</button></div><div id="coList" class="grid sm:grid-cols-2 gap-1 max-h-36 overflow-y-auto cs bg-slate-50 rounded-xl p-2"></div></div>
+<div><span class="block font-bold mb-1">Thời hạn</span>
+<div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl"><button type="button" data-kind="daily" onclick="setKind('daily')" class="kbtn">Hàng ngày</button><button type="button" data-kind="weekly" onclick="setKind('weekly')" class="kbtn">Hàng tuần</button><button type="button" data-kind="month" onclick="setKind('month')" class="kbtn">Hàng tháng</button><button type="button" data-kind="quarter" onclick="setKind('quarter')" class="kbtn">Hàng quý</button><button type="button" data-kind="year" onclick="setKind('year')" class="kbtn">Hàng năm</button><button type="button" data-kind="once" onclick="setKind('once')" class="kbtn">Một lần</button><button type="button" data-kind="keep" id="keepBtn" onclick="setKind('keep')" class="kbtn col-span-3">Giữ như cũ</button></div></div>
+<div id="customDateContainer"><label for="taskDueDate" class="block font-bold mb-1">Hạn hoàn thành</label><input type="date" id="taskDueDate" class="inp"></div>
+<div id="monthlyBox" class="space-y-2"><div class="grid grid-cols-2 gap-2"><label id="mStartWrap" class="font-bold">Việc của tháng<input type="month" id="mStart" onchange="shiftDue()" class="inp mt-1 font-normal"></label><label id="qStartWrap" class="font-bold">Việc của quý<select id="qStart" onchange="shiftDue()" class="inp mt-1 font-normal"></select></label><label class="font-bold"><span id="mDueLabel">Hạn hoàn thành</span><input type="date" id="mDue" onchange="previewM()" class="inp mt-1 font-normal"></label></div>
+<label id="eomWrap" class="hidden flex items-center gap-2"><input type="checkbox" id="mEom" onchange="previewM()" class="accent-indigo-600"> Luôn là ngày cuối tháng</label>
+<div id="mPrev" class="rounded-xl px-3 py-2 bg-indigo-50 text-indigo-900"></div></div>
+<p id="keepBox" class="rounded-xl px-3 py-2 bg-slate-50 text-slate-600"></p>
+<div><label for="taskAssignee" class="block font-bold mb-1">Người phụ trách</label><input id="taskAssignee" list="peopleList" placeholder="Có thể chọn sau" class="inp"></div>
+<details id="moreBox" class="bg-slate-50 rounded-xl p-3"><summary class="cursor-pointer font-bold">Tùy chọn thêm</summary><div class="space-y-3 mt-3">
+<div><label for="taskNote" class="block font-bold mb-1">Ghi chú</label><input id="taskNote" class="inp"></div>
+<div><label for="taskFine" class="block font-bold mb-1">Mức phạt khi quá hạn (đ)</label><input type="number" min="0" step="1000" id="taskFine" class="inp"></div>
+<label id="mRangeWrap" class="flex items-start gap-2"><input type="checkbox" id="mRange" class="mt-1 accent-indigo-600"><span>Theo dõi "đã làm đến ngày nào" trong kỳ <span class="text-slate-500">(VD: nhập ngân hàng T1 đã xong đến 25/01, tự tính %)</span></span></label>
+<div id="rangeWrap"><span class="block font-bold mb-1">Khoảng ngày cần làm <span class="font-normal text-slate-500">(để theo dõi "đã làm đến ngày nào")</span></span><div class="grid grid-cols-2 gap-2"><input type="date" id="rangeStart" aria-label="Từ ngày" class="inp"><input type="date" id="rangeEnd" aria-label="Đến ngày" class="inp"></div></div></div></details>
+<div class="flex justify-end space-x-2 pt-3 border-t border-slate-100"><button type="button" onclick="closeModal('taskModal')" class="px-4 py-2 font-bold text-slate-500">Hủy</button><button class="px-5 py-2 font-bold bg-indigo-600 text-white rounded-xl">Lưu</button></div></form></div></div>
+
+<!-- MODAL: Tạm dừng -->
+<div id="pauseModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-md w-full mx-4 shadow-2xl p-6 space-y-4">
+<div class="flex justify-between border-b border-slate-100 pb-3"><div><h3 class="font-bold">Tạm dừng công việc</h3><p class="text-[11px] text-slate-400" id="pauseTaskLabel"></p></div><button onclick="closeModal('pauseModal')" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<form onsubmit="handlePauseSubmit(event)" class="space-y-3 text-xs"><input type="hidden" id="pauseTaskId">
+<div><label class="block font-bold mb-1">Việc gì chen ngang?</label><input id="pauseReason" required placeholder="VD: Đi xuất hóa đơn cho khách" class="inp"></div>
+<div><label class="block font-bold mb-1">Nhắc tôi quay lại sau</label><select id="pauseRemind" class="inp"><option value="0">Khi xong việc khác (nhắc ngay khi tick hoàn thành 1 việc)</option><option value="30">30 phút</option><option value="60">1 giờ</option><option value="120">2 giờ</option></select></div>
+<div class="flex justify-end space-x-2 pt-3 border-t border-slate-100"><button type="button" onclick="closeModal('pauseModal')" class="px-4 py-2 font-bold text-slate-500">Hủy</button><button class="px-5 py-2 font-bold bg-amber-500 text-white rounded-xl">Tạm dừng</button></div></form></div></div>
+
+<!-- MODAL: Tiến độ / Bàn giao -->
+<div id="progressModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-md w-full mx-4 shadow-2xl p-6 space-y-4 max-h-[92vh] overflow-y-auto">
+<div class="flex justify-between border-b border-slate-100 pb-3"><div><h3 class="font-bold">Cập nhật tiến độ / Bàn giao</h3><p class="text-[11px] text-slate-400" id="progTaskLabel"></p></div><button onclick="closeModal('progressModal')" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<form onsubmit="handleProgressSubmit(event)" class="space-y-3 text-xs"><input type="hidden" id="progTaskId">
+<div id="progHistory" class="text-[11px] text-slate-500 space-y-1 bg-slate-50 rounded-xl p-2.5"></div>
+<div><label class="block font-bold mb-1">Người cập nhật *</label><input id="progBy" list="peopleList" required class="inp"></div>
+<div id="progDateWrap"><label class="block font-bold mb-1">Đã làm đến ngày</label><input type="date" id="progDoneUntil" class="inp"><p id="progRangeHint" class="text-[10px] text-slate-400 mt-1"></p></div>
+<div id="progPctWrap"><label class="block font-bold mb-1">Hoàn thành: <b id="progPctVal"></b></label><input type="range" id="progPct" min="0" max="100" step="5" oninput="progPctVal.innerText=this.value+'%'" class="w-full accent-indigo-600"></div>
+<div><label class="block font-bold mb-1">Ghi chú bàn giao</label><input id="progNote" placeholder="VD: Đã nhập hết 25/11, còn thiếu sao kê VCB" class="inp"></div>
+<div><label class="block font-bold mb-1">Giao cho (người làm tiếp)</label><input id="progAssignee" list="peopleList" placeholder="Để trống = giữ nguyên người phụ trách" class="inp"></div>
+<div class="flex justify-end space-x-2 pt-3 border-t border-slate-100"><button type="button" onclick="closeModal('progressModal')" class="px-4 py-2 font-bold text-slate-500">Hủy</button><button class="px-5 py-2 font-bold bg-emerald-600 text-white rounded-xl">Lưu tiến độ</button></div></form></div></div>
+
+<!-- ĐĂNG NHẬP -->
+<div id="loginOverlay" class="hidden fixed inset-0 z-[70] bg-slate-50 items-center justify-center"><form onsubmit="handleLogin(event)" class="bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 w-full max-w-sm mx-4 space-y-3 text-xs">
+<div class="text-center"><div class="w-12 h-12 mx-auto rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl"><i class="fa-solid fa-building"></i></div><h2 class="font-extrabold text-lg mt-2">Quản lý công việc</h2></div>
+<div><label class="block font-bold mb-1">Tên đăng nhập</label><input id="loginUser" required autocomplete="username" autocapitalize="off" class="inp"></div>
+<div><label class="block font-bold mb-1">Mật khẩu</label><input id="loginPass" type="password" required autocomplete="current-password" class="inp"></div>
+<p id="loginErr" class="hidden text-rose-600 font-bold"></p>
+<button id="loginBtn" class="w-full py-2.5 font-bold bg-slate-900 text-white rounded-xl">Đăng nhập</button></form></div>
+
+<!-- MODAL: Nhân sự -->
+<div id="usersModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-lg w-full mx-4 shadow-2xl p-6 space-y-3 max-h-[92vh] overflow-y-auto">
+<div class="flex justify-between border-b border-slate-100 pb-3"><h3 class="font-bold">Nhân sự & tài khoản</h3><button onclick="closeModal('usersModal')" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<p class="text-[11px] text-slate-500">Nhân viên chỉ thấy việc có <b>Họ tên</b> trùng với ô "Người phụ trách". Quản lý thấy tất cả.</p>
+<div id="usersList" class="space-y-1.5 text-xs"></div>
+<form onsubmit="handleUserSave(event)" class="grid grid-cols-2 gap-2 text-xs border-t border-slate-100 pt-3">
+<p id="uFormTitle" class="col-span-2 font-bold">Thêm tài khoản</p>
+<input id="uUser" required placeholder="Tên đăng nhập (a-z, 0-9)" class="inp" autocapitalize="off"><input id="uName" required placeholder="Họ tên hiển thị" class="inp">
+<input id="uPass" type="password" placeholder="Mật khẩu (≥ 8 ký tự)" autocomplete="new-password" class="inp"><select id="uRole" class="inp"><option value="staff">Nhân viên</option><option value="admin">Quản lý</option></select>
+<label class="col-span-2 flex items-center gap-2"><input type="checkbox" id="uActive" checked class="accent-indigo-600"> Đang hoạt động</label>
+<div class="col-span-2 flex justify-end gap-2"><button type="button" onclick="resetUserForm()" class="px-3 py-2 font-bold text-slate-500">Làm mới</button><button class="px-5 py-2 font-bold bg-indigo-600 text-white rounded-xl">Lưu tài khoản</button></div></form></div></div>
+
+<!-- MODAL: Bộ báo cáo năm -->
+<div id="bundleModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-lg w-full mx-4 shadow-2xl p-6 space-y-3 max-h-[92vh] overflow-y-auto">
+<div class="flex justify-between border-b border-slate-100 pb-3"><div><h3 class="font-bold">Báo cáo của công ty</h3><p class="text-[11px] text-slate-400" id="bundleLabel"></p></div><button onclick="closeModal('bundleModal')" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<div id="bundleList" class="space-y-1.5 text-sm"></div>
+<div class="flex justify-end space-x-2 pt-3 border-t border-slate-100"><button type="button" onclick="closeModal('bundleModal')" class="px-4 py-2 font-bold text-slate-500">Hủy</button><button onclick="handleBundleSubmit()" class="px-5 py-2 font-bold bg-indigo-600 text-white rounded-xl">Thêm vào công ty</button></div></div></div>
+
+<div id="fineModal" class="modal fixed inset-0 bg-slate-900/40 z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-2xl w-full mx-4 p-6 space-y-3 max-h-[92vh] overflow-y-auto text-xs">
+<div class="flex justify-between"><h3 class="font-bold text-base">Tổng hợp phạt & Xuất bảng</h3><button onclick="closeModal('fineModal')" aria-label="Đóng"><i class="fa-solid fa-xmark"></i></button></div>
+<div class="flex gap-3 items-center"><input type="month" id="fineMonth" onchange="renderFine()" class="inp" style="width:11rem"><label><input type="checkbox" id="fineYear" onchange="renderFine()"> Cả năm</label></div>
+<div id="fineBody" class="space-y-2"></div>
+<div class="flex justify-end gap-2"><button id="closeBtn" onclick="closeMonth()" class="px-4 py-2 font-bold rounded-xl bg-amber-100 text-amber-800"></button><button onclick="exportFine()" class="px-4 py-2 font-bold rounded-xl bg-emerald-600 text-white">Xuất CSV</button></div></div></div>
+
+<!-- MODAL: Hạn chung -->
+<div id="globalDeadlineModal" class="modal fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden items-center justify-center"><div class="bg-white rounded-3xl max-w-2xl w-full mx-4 shadow-2xl p-6 space-y-4 max-h-[92vh] overflow-y-auto">
+<div class="flex justify-between border-b border-slate-100 pb-3"><div><h3 class="font-bold">Lịch báo cáo & mức phạt</h3></div><button onclick="closeModal('globalDeadlineModal')" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button></div>
+<form onsubmit="handleGlobalDeadlineSubmit(event)" class="space-y-3 text-sm" id="gdForm"></form></div></div>
+
+<style>.mi{display:flex;gap:.6rem;align-items:center;width:100%;text-align:left;padding:.65rem .75rem;border-radius:.75rem}.mi:hover{background:#f8fafc}.mi i{width:1.1rem}.kbtn{flex:1;padding:.5rem;border-radius:.6rem;font-weight:700;color:#64748b}.kbtn.on{background:#fff;color:#0f172a;box-shadow:0 1px 2px rgba(0,0,0,.12)}summary{list-style:none}#moreBox summary{list-style:revert}summary::-webkit-details-marker{display:none}button:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #6366f1;outline-offset:1px}.inp{width:100%;padding:.6rem .85rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:.75rem;outline:none}.inp:focus{border-color:#6366f1}.modal.flex{display:flex}body.is-staff .adm-only{display:none!important}</style>
+
+<script>
+const PASTEL_COLORS=[
+{bg:'bg-[#EBF7EE]',text:'text-[#1E5631]',titleText:'text-[#1B4D2E]',barBg:'bg-[#C1E7C4]',barFill:'bg-[#38A169]'},
+{bg:'bg-[#FDF3E7]',text:'text-[#9C4221]',titleText:'text-[#7B341E]',barBg:'bg-[#FBD38D]',barFill:'bg-[#DD6B20]'},
+{bg:'bg-[#EBF8FF]',text:'text-[#2B6CB0]',titleText:'text-[#1A365D]',barBg:'bg-[#BEE3F8]',barFill:'bg-[#3182CE]'},
+{bg:'bg-[#E6FFFA]',text:'text-[#234E52]',titleText:'text-[#1D4044]',barBg:'bg-[#B2F5EA]',barFill:'bg-[#319795]'},
+{bg:'bg-[#FAF5FF]',text:'text-[#6B46C1]',titleText:'text-[#4A5568]',barBg:'bg-[#E9D8FD]',barFill:'bg-[#805AD5]'},
+{bg:'bg-[#FFF5F7]',text:'text-[#B83280]',titleText:'text-[#702459]',barBg:'bg-[#FED7E2]',barFill:'bg-[#D53F8C]'}];
+const GD_LABELS={Q1:'Hạn Kê Khai Quý 1',Q2:'Hạn Kê Khai Quý 2',Q3:'Hạn Kê Khai Quý 3',Q4:'Hạn Kê Khai Quý 4',YEAR:'Hạn Báo Cáo Tài Chính Năm'};
+const TYPE_LABEL={daily:'Hàng ngày',weekly:'Hàng tuần'};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const DEFAULT_GD={Q1:'2026-05-04',Q2:'2026-07-31',Q3:'2026-11-02',Q4:'2027-02-01',YEAR:'2027-03-31'};
+let globalDeadlines={...DEFAULT_GD};
+let catOv={};
+const DEFAULT_CFG={fine:100000,auto:true,closed:{},skip:[]};
+let cfg={...DEFAULT_CFG};
+const closedC=new Set(),tried=new Set();
+let viewMode=localStorage.getItem('qlcv_view2')||'list',tab='todo',selAt=0;
+const money=n=>(+n||0).toLocaleString('vi-VN')+'đ';
+const fineOf=t=>t.fine!=null?+t.fine:+cfg.fine;
+const addM=(ym,n)=>{const[y,m]=ym.split('-').map(Number);return ymd(new Date(y,m-1+n,1)).slice(0,7)};
+const diffM=(a,b)=>{const[y,m]=a.split('-').map(Number),[z,n]=b.split('-').map(Number);return(z-y)*12+n-m};
+const lastDay=ym=>{const[y,m]=ym.split('-').map(Number);return new Date(y,m,0).getDate()};
+const dayIn=(ym,d)=>ym+'-'+String(Math.min(d,lastDay(ym))).padStart(2,'0');
+const thisYM=()=>todayStr().slice(0,7);
+const kyLabel=p=>'T'+(+p.slice(5))+'/'+p.slice(0,4);
+const quyLabel=p=>'Q'+Math.ceil(+p.slice(5)/3)+'/'+p.slice(0,4);
+// Bước lặp: 1 = hàng tháng, 3 = hàng quý (kỳ = tháng cuối quý), 12 = hàng năm (kỳ = tháng đến hạn).
+// Lưu cả trong việc và trong cấu hình chung, phòng khi máy chủ bỏ trường lạ của việc.
+const stepOf=t=>t.deadlineType!=='monthly'?1:+(t.step||(cfg.step||{})[t.id])||1;
+const kyOf=(t,p)=>{const s=stepOf(t);return s===3?quyLabel(p):s===12?'năm '+p.slice(0,4):kyLabel(p)};
+const STEP_LABEL={1:'Hàng tháng',3:'Hàng quý',12:'Hàng năm'};
+function setStep(id,n){const m={...cfg.step};if((m[id]||1)===n)return;if(n>1)m[id]=n;else delete m[id];cfg={...cfg,step:m}}
+
+// ---------- Việc lặp hàng tháng / quý / năm ----------
+// Mỗi kỳ có hạn riêng, tính từ ngày hiện tại; kỳ cũ chưa xong vẫn được giữ lại.
+// Kỳ mới tự mở vào ngày 01 của tháng đến hạn.
+const isVatM=t=>t.deadlineType==='R:VAT_M';
+const isM=t=>t.deadlineType==='monthly'||isVatM(t);
+const offOf=t=>isVatM(t)?1:(t.off??1);
+function mDueOf(t,p){
+  const ym=addM(p,offOf(t));
+  if(isVatM(t))return ymd(rollFwd(parseD(dayIn(ym,+(catOv.VAT_M||20)))));
+  return dayIn(ym,t.day||20);
+}
+// {kỳ: ngày làm xong}
+function doneMap(t){
+  if(!isVatM(t))return t.doneP||{};
+  const m={};histOf(t).forEach(h=>{if(h.k)m[addM(h.k.slice(0,7),-1)]=h.at||h.k});return m;
+}
+function startOf(t,L){
+  if(!isVatM(t))return t.start||L;
+  if(!(t.hist||[]).length&&t.doneKey)return addM(t.doneKey.slice(0,7),-1);
+  return t.dueDate?addM(t.dueDate.slice(0,7),-1):L;
+}
+function mInfo(t){
+  const L=addM(thisYM(),-offOf(t)),dm=doneMap(t),n=stepOf(t),ps=[startOf(t,L)];
+  while(addM(ps[ps.length-1],n)<=L&&ps.length<120)ps.push(addM(ps[ps.length-1],n));
+  const pend=ps.filter(p=>!dm[p]);
+  return{p:pend[0]||ps[ps.length-1],done:!pend.length,pend};
+}
+// ---------- Việc hàng ngày / hàng tuần ----------
+// Hàng ngày chỉ tính ngày làm việc (bỏ thứ 7, CN, ngày lễ). Ngày hoặc tuần chưa bấm xong được giữ lại và tính quá hạn.
+// Quy tắc này áp dụng từ DW_FROM, không tính ngược các ngày trước đó.
+const DW_FROM={daily:'2026-12-28',weekly:'2026-12-27'};
+const isD=t=>t.deadlineType==='daily'||t.deadlineType==='weekly';
+const nextWork=()=>ymd(rollFwd(new Date()));
+const HK=20; // số kỳ gần nhất được phép mở lại
+function dInfo(t){
+  const wk=t.deadlineType==='weekly',h=histOf(t),dm={};h.forEach(x=>dm[x.k]=x.at||x.k);
+  let s=t.dueDate||'';if(s<DW_FROM[t.deadlineType])s=DW_FROM[t.deadlineType];
+  if(h.length>=60-HK&&h[0].k>s)s=h[0].k; // lịch sử chỉ giữ 60 kỳ: các kỳ cũ hơn đều đã xong
+  const d=parseD(s),end=wk?sundayOfWeek():todayStr(),ks=[];
+  if(wk)d.setDate(d.getDate()+(7-d.getDay())%7);else rollFwd(d);
+  do{ks.push(ymd(d));if(wk)d.setDate(d.getDate()+7);else{d.setDate(d.getDate()+1);rollFwd(d)}}while(ymd(d)<=end&&ks.length<1000);
+  const pend=ks.filter(k=>!dm[k]);
+  return{p:pend[0]||ks[ks.length-1],done:!pend.length,pend,dm};
+}
+// Hạn của mọi kỳ chưa xong
+const pendDues=t=>isM(t)?mInfo(t).pend.map(p=>mDueOf(t,p)):isD(t)?dInfo(t).pend:isDone(t)?[]:[effDue(t)];
+// Tên việc: bỏ "T1/2027" gõ tay ở cuối, tự gắn tháng của từng kỳ
+const PRE=/[\s(–-]+(?:tháng|t)\s*(0?[1-9]|1[0-2])(?:\s*[\/.-]\s*(20\d{2}))?\)?\s*$/i;
+const PRQ=/[\s(–-]+(?:quý|q)\s*([1-4])(?:\s*[\/.-]\s*(20\d{2}))?\)?\s*$/i;
+const baseName=n=>String(n||'').replace(PRE,'').replace(/\s*hàng tháng.*$/i,'').trim()||n;
+const nameOf=t=>!isM(t)||stepOf(t)===12?t.name:stepOf(t)===3?t.name.replace(PRQ,'').trim()||t.name:baseName(t.name);
+const titleOf=(t,p)=>!isM(t)||stepOf(t)===12?t.name:nameOf(t)+' '+kyOf(t,p||mInfo(t).p);
+
+// Lịch sử kỳ đã xong: {k: kỳ hoặc hạn, at: ngày làm xong, by: người tick}
+function histOf(t){
+  const m={};
+  if(t.deadlineType==='monthly')Object.entries(t.doneP||{}).forEach(([k,at])=>m[k]={k,at,by:''});
+  else if(t.doneKey)m[t.doneKey]={k:t.doneKey,at:'',by:''};
+  (t.hist||[]).forEach(h=>m[h.k]=h);
+  return Object.values(m).sort((a,b)=>a.k.localeCompare(b.k));
+}
+const curKey=t=>t.deadlineType==='monthly'?mInfo(t).p:effDue(t);
+function setDone(t,on){
+  const by=ME?ME.name:'';
+  if(isRecurring(t)){
+    const k=curKey(t),h=histOf(t).filter(x=>x.k!==k);if(on)h.push({k,at:todayStr(),by});
+    if(t.deadlineType==='monthly'){const m={...t.doneP};if(on)m[k]=todayStr();else delete m[k];t.doneP=m}
+    else if(on)t.doneKey=k;else delete t.doneKey;
+    t.hist=h.slice(-60);
+  }else{t.done=on;if(on){t.doneAt=todayStr();t.doneBy=by}else{delete t.doneAt;delete t.doneBy}}
+}
+// Mở lại một kỳ đã đánh dấu xong
+function reopenP(id,k){
+  const f=findTask(id);if(!f)return;const t=f.t;
+  if(!isRecurring(t)){setDone(t,false)}
+  else{
+    t.hist=histOf(t).filter(x=>x.k!==k);
+    if(t.doneP){const m={...t.doneP};delete m[k];t.doneP=m}
+    if(t.doneKey===k)delete t.doneKey;
+  }
+  save();renderCompanies();
+}
+// Số tiền dự kiến trừ của việc đang quá hạn (việc lặp: cộng từng kỳ)
+function lateFine(t){
+  if(isDone(t)||!t.assignee)return 0; // chưa giao ai thì chưa tính cho ai
+  return pendDues(t).filter(k=>daysDiff(k)<0).length*fineOf(t);
+}
+let companies=[];
+function save(){scheduleSync()}
+
+// ---------- Ngày tháng ----------
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const todayStr=()=>ymd(new Date());
+const parseD=s=>{const p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2])};
+const fmt=s=>{if(!s)return'';const p=s.split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:s};
+function daysDiff(s){const t=new Date();t.setHours(0,0,0,0);return Math.round((parseD(s)-t)/864e5)}
+function sundayOfWeek(){const d=new Date();d.setDate(d.getDate()+(7-d.getDay())%7);return ymd(d)}
+// Hạn thực tế của việc (việc hàng tháng, báo cáo cố định và các kiểu hạn cũ)
+function effDue(t){
+  if(isM(t))return mDueOf(t,mInfo(t).p);
+  const R=catOf(t);if(R)return catDue(R);if(isD(t))return dInfo(t).p;
+  if(t.deadlineType&&t.deadlineType!=='custom'&&globalDeadlines[t.deadlineType])return globalDeadlines[t.deadlineType];
+  return t.dueDate;
+}
+const isRecurring=t=>isM(t)||t.deadlineType==='daily'||t.deadlineType==='weekly';
+// Việc lặp: xong khi mọi kỳ đến nay đều đã bấm xong
+const isDone=t=>isM(t)?mInfo(t).done:isD(t)?dInfo(t).done:!!t.done;
+const esc=s=>s?String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;'):'';
+const findTask=id=>{for(const c of companies){const t=c.tasks.find(x=>x.id===id);if(t)return{c,t}}return null};
+
+// ---------- Modal ----------
+function openModal(id,cb){const m=document.getElementById(id);if(cb)cb();m.classList.remove('hidden');m.classList.add('flex')}
+function closeModal(id){const m=document.getElementById(id);m.classList.add('hidden');m.classList.remove('flex')}
+
+// ---------- Công ty ----------
+function renderColorPicker(){document.getElementById('colorPickerContainer').innerHTML=PASTEL_COLORS.map(c=>`<button type="button" onclick="selectColor('${c.bg}')" data-color="${c.bg}" class="color-btn w-8 h-8 rounded-full ${c.bg} border-2 border-slate-300"></button>`).join('')}
+function selectColor(bg){document.getElementById('companyBgColor').value=bg;document.querySelectorAll('.color-btn').forEach(b=>b.classList.toggle('ring-2',b.dataset.color===bg));document.querySelectorAll('.color-btn').forEach(b=>b.classList.toggle('ring-indigo-600',b.dataset.color===bg))}
+function openCompanyModal(id=null){
+  document.querySelector('#companyModal form').reset();selectColor(PASTEL_COLORS[0].bg);
+  const c=id&&companies.find(x=>x.id===id);
+  document.getElementById('companyModalTitle').innerText=c?'Sửa Thông Tin Công Ty':'Thêm Công Ty Mới';
+  document.getElementById('companyId').value=c?c.id:'';
+  if(c){companyName.value=c.name;companyTaxCode.value=c.taxCode||'';companyIcon.value=c.icon||'fa-building';companySubtitle.value=c.subtitle||'';companyEntity.value=c.entity||'DN';companyMode.value=c.filingMode||'Q';selectColor(c.bgColor||PASTEL_COLORS[0].bg)}
+  openModal('companyModal');
+}
+function handleCompanySubmit(e){
+  e.preventDefault();const id=companyId.value;
+  const data={name:companyName.value.trim(),taxCode:companyTaxCode.value.trim(),icon:companyIcon.value,subtitle:companySubtitle.value.trim(),bgColor:companyBgColor.value,entity:companyEntity.value,filingMode:companyMode.value};
+  if(id){Object.assign(companies.find(c=>c.id===id),data)}else{companies.push({id:'c_'+Date.now(),...data,tasks:[]})}
+  save();closeModal('companyModal');renderCompanies();
+}
+function deleteCompany(id){if(confirm('Xóa Công ty này và toàn bộ dữ liệu liên quan?')){companies=companies.filter(c=>c.id!==id);save();renderCompanies()}}
+
+// ---------- Công việc: thêm / sửa ----------
+const STEP={month:1,quarter:3,year:12};
+const qEnd=ym=>ym.slice(0,5)+String(Math.ceil(+ym.slice(5)/3)*3).padStart(2,'0'); // tháng cuối của quý
+function fillQ(p){const y=new Date().getFullYear(),a=[];for(let i=y-1;i<=y+2;i++)for(const m of['03','06','09','12'])a.push(i+'-'+m);if(p&&!a.includes(p))a.unshift(p);
+  qStart.innerHTML=a.map(v=>`<option value="${v}">Quý ${+v.slice(5)/3}/${v.slice(0,4)}</option>`).join('');if(p)qStart.value=p}
+function setKind(k,init){
+  const was=taskKind.value;
+  if(STEP[k]&&!init&&k!==was){ // đổi kiểu lặp: gợi ý kỳ và hạn, lấy theo ngày đang có nếu hợp lệ
+    const once=was==='once',due=once?taskDueDate.value||todayStr():'',y=taskName.value.match(PRE);
+    if(k==='month'){
+      let p=addM(thisYM(),new Date().getDate()<=20?-1:0);mOffV=1;mDayV=20;mEom.checked=false;
+      if(due){p=addM(due.slice(0,7),-1);mDayV=+due.slice(8);if(y){const c=(y[2]||due.slice(0,4))+'-'+y[1].padStart(2,'0');if([0,1].includes(diffM(c,due.slice(0,7))))p=c}mOffV=diffM(p,due.slice(0,7))}
+      mStart.value=p;mDue.value=due||dayIn(addM(p,mOffV),mDayV);
+    }else if(k==='quarter'){
+      let p=qEnd(thisYM());mOffV=1;mDayV=31;mEom.checked=true;
+      if(+thisYM().slice(5)%3===1)p=addM(p,-3); // tháng đầu quý: còn hạn của quý trước
+      if(due){const m=+due.slice(5,7)%3,dm=due.slice(0,7);if(m!==2){p=m===1?addM(dm,-1):dm;mOffV=m===1?1:0;mDayV=+due.slice(8);mEom.checked=mDayV===lastDay(dm)}}
+      fillQ(p);mDue.value=dayIn(addM(p,mOffV),mDayV);
+    }else{mEom.checked=false;mDue.value=due||mDue.value||todayStr()}
+  }
+  taskKind.value=k;const rep=!!STEP[k];
+  customDateContainer.classList.toggle('hidden',k!=='once');monthlyBox.classList.toggle('hidden',!rep);keepBox.classList.toggle('hidden',!['keep','daily','weekly'].includes(k));
+  mStartWrap.classList.toggle('hidden',k!=='month');qStartWrap.classList.toggle('hidden',k!=='quarter');mDueLabel.innerText=k==='year'?'Hạn lần đầu':'Hạn hoàn thành';
+  if(k==='daily')keepBox.innerText='Lặp từ thứ Hai đến thứ Sáu, bỏ qua thứ Bảy, Chủ nhật và ngày lễ. Ngày nào chưa bấm xong sẽ báo quá hạn cho đến khi bấm.';
+  if(k==='weekly')keepBox.innerText='Hạn Chủ nhật hàng tuần. Tuần nào chưa bấm xong sẽ báo quá hạn cho đến khi bấm.';
+  if(k==='keep')keepBox.innerText=keepText;
+  mRangeWrap.classList.toggle('hidden',k!=='month'&&k!=='quarter');rangeWrap.classList.toggle('hidden',k!=='once'&&k!=='keep');
+  document.querySelectorAll('.kbtn').forEach(b=>{b.classList.toggle('on',b.dataset.kind===k);b.setAttribute('aria-pressed',b.dataset.kind===k)});
+  if(rep)previewM();
+}
+let mOffV=1,mDayV=20,keepText='';
+const curStart=()=>taskKind.value==='quarter'?qStart.value:taskKind.value==='year'?mDue.value.slice(0,7):mStart.value;
+// Đổi kỳ bắt đầu thì hạn dời theo, giữ nguyên ngày
+function shiftDue(){const p=curStart();if(p)mDue.value=dayIn(addM(p,mOffV),mDayV);previewM()}
+function nameToPeriod(){
+  const k=taskKind.value;if(taskId.value)return;
+  const y=taskName.value.match(k==='quarter'?PRQ:PRE);if(!y||!y[2])return;
+  if(k==='month'){mStart.value=y[2]+'-'+y[1].padStart(2,'0');shiftDue()}
+  if(k==='quarter'){fillQ(y[2]+'-'+String(y[1]*3).padStart(2,'0'));shiftDue()}
+}
+function readM(){
+  const s=curStart();if(!s||!mDue.value)return null;
+  const ym=mDue.value.slice(0,7),d=+mDue.value.slice(8),eom=d===lastDay(ym),yr=taskKind.value==='year';
+  eomWrap.classList.toggle('hidden',!eom||d===31||yr);
+  return{start:s,off:diffM(s,ym),day:!yr&&(d===31||(eom&&mEom.checked))?31:d};
+}
+const offErr=()=>taskKind.value==='quarter'?'Hạn phải nằm trong tháng cuối của quý hoặc tháng ngay sau quý đó.':'Hạn phải nằm trong tháng của việc hoặc tháng kế tiếp.';
+function previewM(){
+  const m=readM(),n=STEP[taskKind.value]||1;if(!m){mPrev.innerText='Chọn kỳ và hạn để xem lịch lặp.';return}
+  if(m.off!==0&&m.off!==1){mPrev.innerHTML='<b class="text-rose-700">'+offErr()+'</b>';return}
+  mOffV=m.off;mDayV=m.day;
+  const t={deadlineType:'monthly',step:n,...m},cur=addM(thisYM(),-m.off);let p=m.start;while(p<cur)p=addM(p,n);
+  mPrev.innerHTML='<b>'+({1:'Tự lặp mỗi tháng:',3:'Tự lặp mỗi quý:',12:'Tự lặp mỗi năm:'})[n]+'</b> '+[0,1,2].map(i=>{const x=addM(p,i*n);return(n===12?'':kyOf(t,x)+' hạn ')+fmt(mDueOf(t,x))}).join(', ')+'…';
+}
+function checkAllCo(){const a=[...document.querySelectorAll('.coChk')],on=a.some(x=>!x.checked);a.forEach(x=>x.checked=on)}
+function openTaskModal(companyId=null,taskId_=null){
+  if(!companies.length){alert('Hãy thêm công ty trước.');openCompanyModal();return}
+  document.querySelector('#taskModal form').reset();
+  const f=taskId_&&findTask(taskId_),t=f&&f.t;
+  taskId.value=f?taskId_:'';taskKind.value='';moreBox.open=!!(t&&(t.note||t.rangeStart||t.fine!=null));
+  taskModalTitle.innerText=f?'Sửa việc: '+f.c.name:'Thêm công việc';
+  coBox.classList.toggle('hidden',!!f);
+  coList.innerHTML=companies.map(c=>`<label class="flex items-center gap-2 px-1 py-1"><input type="checkbox" class="coChk accent-indigo-600" value="${c.id}" ${c.id===companyId||companies.length===1?'checked':''}><span class="truncate">${esc(c.name)}</span></label>`).join('');
+  taskDueDate.value=todayStr();taskFine.placeholder='Mặc định '+money(cfg.fine);
+  mDue.value='';keepText='';
+  let kind='month',init=false;
+  if(t){
+    taskName.value=isVatM(t)?t.name:nameOf(t);taskAssignee.value=t.assignee||'';taskNote.value=t.note||'';taskFine.value=t.fine??'';
+    rangeStart.value=t.rangeStart||'';rangeEnd.value=t.rangeEnd||'';
+    if(t.deadlineType==='monthly'){
+      const s=t.start||mInfo(t).p;kind={3:'quarter',12:'year'}[stepOf(t)]||'month';init=true;mOffV=offOf(t);mDayV=t.day||20;if(kind==='quarter')fillQ(s);else mStart.value=s;mDue.value=mDueOf(t,s);mEom.checked=mDayV===31;mRange.checked=hasRange(t);
+    }else if(!t.deadlineType||t.deadlineType==='custom'){kind='once';taskDueDate.value=t.dueDate||todayStr()}
+    else if(t.deadlineType==='daily'||t.deadlineType==='weekly')kind=t.deadlineType;
+    else{kind='keep';taskDueDate.value=effDue(t);keepText=catOf(t)?`Báo cáo cố định, hạn ${fmt(effDue(t))}${isVatM(t)?', tự lặp hàng tháng':''}. Ngày hạn đổi ở Quản lý > Lịch báo cáo.`:`Hạn hiện tại: ${TYPE_LABEL[t.deadlineType]||GD_LABELS[t.deadlineType]||''} (${fmt(effDue(t))}).`}
+  }
+  keepBtn.classList.toggle('hidden',kind!=='keep');
+  setKind(kind,init);openModal('taskModal');if(!f)taskName.focus();
+}
+function handleTaskSubmit(e){
+  e.preventDefault();
+  const kind=taskKind.value,f=taskId.value&&findTask(taskId.value);if(taskId.value&&!f){alert('Việc này không còn trên máy chủ.');closeModal('taskModal');return}
+  const data={name:taskName.value.trim(),note:taskNote.value.trim(),assignee:taskAssignee.value.trim()};
+  const pm=PEOPLE.find(n=>n.toLowerCase()===data.assignee.toLowerCase());
+  if(pm)data.assignee=pm;else if(data.assignee&&!confirm('Tên "'+data.assignee+'" chưa có tài khoản nên người này sẽ không thấy việc. Vẫn giao?'))return;
+  if(STEP[kind]){
+    const m=readM();if(!m||(m.off!==0&&m.off!==1)){alert(offErr());return}
+    const track=mRange.checked&&kind!=='year',step=STEP[kind];
+    Object.assign(data,m,{deadlineType:'monthly',step,dueDate:mDue.value,rangeStart:track?addM(m.start,1-step)+'-01':'',rangeEnd:track?dayIn(m.start,31):''});
+    data.name=nameOf(data);
+  }else if(kind==='daily'||kind==='weekly'){
+    const same=f&&f.t.deadlineType===kind;
+    Object.assign(data,{deadlineType:kind,dueDate:same&&f.t.dueDate?f.t.dueDate:kind==='daily'?nextWork():sundayOfWeek(),rangeStart:same?f.t.rangeStart||'':'',rangeEnd:same?f.t.rangeEnd||'':''});
+  }else{
+    data.rangeStart=rangeStart.value;data.rangeEnd=rangeEnd.value;
+    if(kind==='once'){if(!taskDueDate.value){alert('Hãy chọn hạn hoàn thành.');return}data.deadlineType='custom';data.dueDate=taskDueDate.value}
+  }
+  const fv=taskFine.value===''?null:Math.max(0,+taskFine.value||0);if(fv!==null||(f&&f.t.fine!=null))data.fine=fv;
+  if(f){
+    const t=f.t,changed=kind!=='keep'&&((t.deadlineType||'custom')!==data.deadlineType||(kind==='once'&&t.dueDate!==data.dueDate)||(STEP[kind]&&stepOf(t)!==STEP[kind]));
+    if(changed&&histOf(t).length&&!confirm('Đổi kiểu lặp sẽ xóa lịch sử các kỳ đã xong của việc này. Tiếp tục?'))return;
+    Object.assign(t,data);if(kind!=='keep')setStep(t.id,STEP[kind]||1);if(t.deadlineType!=='monthly')delete t.step;
+    if(changed){delete t.doneP;delete t.hist;t.done=false;delete t.doneKey;delete t.doneAt;delete t.doneBy} // đổi hạn → mở lại việc
+    recalcPct(t);
+  }else{
+    const ids=[...document.querySelectorAll('.coChk:checked')].map(x=>x.value);
+    if(!ids.length){alert('Hãy chọn ít nhất một công ty.');return}
+    ids.forEach((id,k)=>{const c=companies.find(x=>x.id===id);if(!c)return;const tid='t_'+Date.now()+'_'+k;c.tasks.push({id:tid,...data,done:false});setStep(tid,STEP[kind]||1)});
+  }
+  save();closeModal('taskModal');renderCompanies();
+}
+function deleteTask(cid,tid){
+  const c=companies.find(x=>x.id===cid),t=c&&c.tasks.find(x=>x.id===tid);if(!t)return;
+  const cat=catOf(t);
+  if(!confirm('Xóa "'+nameOf(t)+'" của '+c.name+'?'+(isRecurring(t)?'\n\nViệc này sẽ không lặp lại nữa và mất lịch sử các kỳ trước.':cat?'\n\nBáo cáo này sẽ không tự thêm lại cho công ty.':'')))return;
+  if(cat)cfg={...cfg,skip:[...cfg.skip,cid+'|'+t.deadlineType.slice(2)].slice(-500)};
+  setStep(tid,1);c.tasks=c.tasks.filter(x=>x.id!==tid);save();renderCompanies();
+}
+// Giao việc ngay trên dòng
+function assign(id,name){selAt=0;const f=findTask(id);if(f){f.t.assignee=name;save();renderCompanies()}}
+
+function toggleTaskDone(id){
+  const f=findTask(id);if(!f)return;const t=f.t;
+  const nowDone=!isDone(t);
+  setDone(t,nowDone);
+  if(nowDone){delete t.paused;if(!isRecurring(t)&&hasRange(t)){t.doneUntil=t.rangeEnd;recalcPct(t)}} // xong thì bỏ trạng thái tạm dừng
+  save();renderCompanies();
+  if(nowDone)remindPaused(t.id);
+}
+
+// ---------- Tạm dừng / Việc chen ngang ----------
+function openPauseModal(id){
+  const f=findTask(id);if(!f)return;
+  document.querySelector('#pauseModal form').reset();
+  pauseTaskId.value=id;pauseTaskLabel.innerText=f.c.name+' • '+titleOf(f.t);
+  openModal('pauseModal');
+}
+function handlePauseSubmit(e){
+  e.preventDefault();const f=findTask(pauseTaskId.value);if(!f)return;
+  const mins=+pauseRemind.value;
+  f.t.paused={at:Date.now(),reason:pauseReason.value.trim(),remindAt:mins?Date.now()+mins*60000:null,notified:false};
+  save();closeModal('pauseModal');renderCompanies();
+}
+function resumeTask(id){const f=findTask(id);if(f){delete f.t.paused;save();hideToast();renderCompanies()}}
+function pausedList(){const r=[];companies.forEach(c=>c.tasks.forEach(t=>{if(t.paused&&!isDone(t)&&matchP(t))r.push({c,t})}));return r}
+function ago(ts){const m=Math.floor((Date.now()-ts)/60000);return m<1?'vừa xong':m<60?m+' phút trước':m<1440?Math.floor(m/60)+' giờ trước':Math.floor(m/1440)+' ngày trước'}
+
+// Toast nhắc quay lại việc đang dở
+let toastTimer=null;
+function showToast(html){const t=document.getElementById('toast');t.innerHTML=html;t.classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(hideToast,20000)}
+function hideToast(){document.getElementById('toast').classList.add('hidden')}
+function remindPaused(exceptId){
+  const p=pausedList().filter(x=>x.t.id!==exceptId);if(!p.length)return;
+  p.sort((a,b)=>a.t.paused.at-b.t.paused.at);const x=p[0];
+  showToast(`<div class="bg-amber-500 text-white rounded-2xl shadow-2xl p-4 text-xs space-y-2"><div class="font-extrabold text-sm"><i class="fa-solid fa-rotate-left"></i> Xong việc chen ngang rồi!</div>
+  <div>Bạn đang làm dở: <b>${esc(titleOf(x.t))}</b> (${esc(x.c.name)})${p.length>1?` và ${p.length-1} việc khác`:''}. Quay lại tiếp không?</div>
+  <div class="flex gap-2 justify-end"><button onclick="hideToast()" class="px-3 py-1.5 rounded-lg bg-white/20 font-bold">Để sau</button><button onclick="resumeTask('${x.t.id}')" class="px-3 py-1.5 rounded-lg bg-white text-amber-700 font-bold">Tiếp tục ngay</button></div></div>`);
+}
+// Nhắc theo giờ đã hẹn
+setInterval(()=>{pausedList().forEach(({c,t})=>{const p=t.paused;if(p.remindAt&&!p.notified&&Date.now()>=p.remindAt){p.notified=true;save();renderCompanies();remindPaused(null);try{if(window.Notification&&Notification.permission==='granted')new Notification('Quay lại công việc',{body:titleOf(t)})}catch(e){}}})},30000);
+
+// ---------- Lịch báo cáo & mức phạt ----------
+function fillGlobal(){
+  const used=Object.keys(GD_LABELS).filter(k=>companies.some(c=>c.tasks.some(t=>t.deadlineType===k)));
+  let h=`<label class="block font-bold">Mức phạt mặc định mỗi việc quá hạn (đ)<input type="number" min="0" step="1000" id="cfgFine" value="${cfg.fine}" class="inp mt-1 font-normal"></label>`;
+  if(used.length)h+=`<p class="font-bold">Hạn chung kiểu cũ (đang có việc dùng)</p><div class="grid grid-cols-2 gap-2">`+used.map(k=>`<label class="font-bold">${GD_LABELS[k]}<input type="date" id="gd_${k}" value="${globalDeadlines[k]}" class="inp font-normal"></label>`).join('')+'</div>';
+  h+=`<div class="rounded-xl px-3 py-2 bg-indigo-50 text-indigo-900">Báo cáo tự thêm vào từng công ty (theo loại hình và kỳ khai GTGT) từ ngày 01 của tháng đến hạn. Hạn rơi vào 10 ngày đầu tháng thì thêm trước 15 ngày. Mục "tùy chọn" chỉ thêm khi bạn bấm "Báo cáo" ở công ty.</div>`;
+  const a=catRange(),g=[...new Set(a.map(i=>i.rec?'':catDue(i).slice(0,7)))].sort();
+  g.forEach(m=>{
+    h+=`<p class="font-extrabold text-indigo-700 pt-1">${m?'Hạn trong tháng '+(+m.slice(5))+'/'+m.slice(0,4):'Hàng tháng'}</p>`;
+    a.filter(i=>(i.rec?'':catDue(i).slice(0,7))===m).forEach(i=>{
+      const badge=i.e.join(', ')+(i.m?(i.m==='M'?', khai tháng':', khai quý'):'')+(i.opt?', tùy chọn':', tự thêm '+(i.rec?'mỗi tháng':fmt(openDate(i))));
+      const inp=i.rec?`<label class="flex items-center gap-1 shrink-0">ngày <input type="number" min="1" max="28" id="cd_${i.id}" value="${catOv[i.id]||i.day}" class="inp" style="width:4.5rem"></label>`:`<input type="date" aria-label="Hạn" id="cd_${i.id}" value="${catDue(i)}" class="inp shrink-0" style="width:10rem">`;
+      h+=`<div class="flex flex-wrap items-center gap-2 bg-slate-50 rounded-xl p-2.5"><div class="flex-1 min-w-[200px]"><p class="font-bold leading-snug">${esc(i.n)}</p><p class="text-xs text-slate-500">${esc(badge)}. ${esc(i.b)}</p></div>${inp}</div>`;
+    });
+  });
+  h+=`<div class="flex flex-wrap justify-between gap-2 pt-3 border-t border-slate-100 sticky bottom-0 bg-white"><button type="button" onclick="resetCatalog()" class="px-3 py-2 font-bold text-rose-600 hover:bg-rose-50 rounded-xl">Đặt lại ngày mặc định</button><div class="flex space-x-2"><button type="button" onclick="closeModal('globalDeadlineModal')" class="px-4 py-2 font-bold text-slate-500">Đóng</button><button class="px-5 py-2 font-bold bg-indigo-600 text-white rounded-xl">Lưu</button></div></div>`;
+  gdForm.innerHTML=h;
+}
+function handleGlobalDeadlineSubmit(e){
+  e.preventDefault();Object.keys(GD_LABELS).forEach(k=>{const x=document.getElementById('gd_'+k);if(x&&x.value)globalDeadlines[k]=x.value});
+  cfg={...cfg,fine:Math.max(0,+cfgFine.value||0)};
+  saveCatalog();syncGlobal();closeModal('globalDeadlineModal');autoAdd();renderCompanies();
+}
+function syncGlobal(){companies.forEach(c=>c.tasks.forEach(t=>{if(t.deadlineType&&t.deadlineType!=='custom'&&!isRecurring(t)&&globalDeadlines[t.deadlineType])t.dueDate=globalDeadlines[t.deadlineType]}));save()}
+
+// ---------- Hiển thị ----------
+const inTab={
+  todo:t=>!isDone(t),
+  late:t=>!isDone(t)&&daysDiff(effDue(t))<0,
+  soon:t=>{const d=daysDiff(effDue(t));return!isDone(t)&&d>=0&&d<=7},
+  none:t=>!isDone(t)&&!t.assignee,
+  paused:t=>!isDone(t)&&!!t.paused,
+  done:t=>isDone(t)};
+const TABS=[['todo','Cần làm'],['late','Quá hạn'],['soon','Trong 7 ngày'],['none','Chưa phân công'],['paused','Tạm dừng'],['done','Đã xong'],['next','Sắp tới']];
+const EMPTY={todo:'Không còn việc nào cần làm.',late:'Không có việc quá hạn.',soon:'Không có việc đến hạn trong 7 ngày tới.',none:'Mọi việc đều đã có người làm.',paused:'Không có việc đang tạm dừng.',next:'Chưa có việc nào sắp mở.'};
+function setTab(k){tab=k;renderCompanies()}
+function dueBadge(t){
+  const d=daysDiff(effDue(t));
+  if(d<0)return{cls:'bg-rose-100 text-rose-700',txt:`quá ${-d} ngày`};
+  if(d===0)return{cls:'bg-rose-100 text-rose-700',txt:'hôm nay'};
+  return{cls:d<=7?'bg-amber-100 text-amber-800':'bg-slate-100 text-slate-600',txt:`còn ${d} ngày`};
+}
+function renderCompanies(){
+  refreshPeople();
+  const q=searchInput.value.toLowerCase().trim(),staff=isStaff();if(staff&&tab==='none')tab='todo';
+  monthTitle.innerText='Tháng '+(+thisYM().slice(5))+'/'+thisYM().slice(0,4);
+  const all=companies.flatMap(c=>c.tasks.filter(matchP)),up=upcoming();
+  tabs.innerHTML=TABS.filter(x=>!(staff&&x[0]==='none')).map(([k,l])=>{
+    const n=k==='next'?up.length:all.filter(inTab[k]).length,hot=n&&(k==='late'||k==='none');
+    return`<button onclick="setTab('${k}')" aria-pressed="${tab===k}" class="shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold border ${tab===k?'bg-slate-900 text-white border-slate-900':'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${l} <span class="ml-1 ${tab===k?'':hot?'text-rose-600':'text-slate-400'}">${n}</span></button>`}).join('');
+  const fine=all.reduce((a,t)=>a+lateFine(t),0);
+  hintBar.classList.toggle('hidden',!(tab==='next'||(tab==='late'&&fine)));
+  hintBar.innerText=tab==='next'?'Các việc này sẽ tự hiện trong "Cần làm" khi tới ngày mở. Bạn không cần tạo lại.':'Dự kiến trừ '+money(fine)+' cho các việc đang quá hạn.';
+  viewBtn.innerText=viewMode==='list'?'Xem dạng thẻ':'Xem dạng danh sách';
+  doneBox.classList.toggle('hidden',tab!=='done');companyGrid.classList.toggle('hidden',tab==='done');
+  companyGrid.className=(tab==='done'?'hidden ':'')+(viewMode==='list'?'space-y-3':'grid md:grid-cols-2 lg:grid-cols-3 gap-4 items-start');
+  if(tab==='done'){emptyState.classList.add('hidden');renderDone();return}
+  let html='';
+  companies.forEach(c=>{
+    const hit=!q||c.name.toLowerCase().includes(q)||(c.taxCode||'').toLowerCase().includes(q);
+    let rows;
+    if(tab==='next')rows=up.filter(u=>u.c===c&&(hit||u.name.toLowerCase().includes(q))).map(u=>`<div class="px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1"><b class="flex-1 min-w-[200px]">${esc(u.name)}</b><span class="text-slate-500">${u.who?esc(u.who)+', ':''}hạn ${fmt(u.due)}, tự hiện ${fmt(u.open)}</span></div>`);
+    else rows=c.tasks.filter(t=>matchP(t)&&inTab[tab](t)&&(hit||titleOf(t).toLowerCase().includes(q))).sort((a,b)=>(effDue(a)||'9999').localeCompare(effDue(b)||'9999')).map(t=>rowHtml(c,t));
+    if(rows.length||(tab==='todo'&&hit&&!pfv()&&!staff))html+=sectionHtml(c,rows,!!q);
+  });
+  companyGrid.innerHTML=html;
+  emptyState.classList.toggle('hidden',!!html);
+  emptyTitle.innerText=!companies.length&&!staff?'Chưa có công ty nào':q?'Không tìm thấy':EMPTY[tab];
+  emptyText.innerText=!companies.length&&!staff?'Vào Quản lý > Thêm công ty để bắt đầu.':'';
+  document.querySelectorAll('#companyGrid details[data-c]').forEach(d=>d.ontoggle=()=>d.open?closedC.delete(d.dataset.c):closedC.add(d.dataset.c));
+}
+function sectionHtml(c,rows,force){
+  const cs=PASTEL_COLORS.find(x=>x.bg===c.bgColor)||PASTEL_COLORS[0],vt=c.tasks.filter(matchP),done=vt.filter(isDone).length;
+  const btn=(fn,ic,l,only)=>`<button onclick="event.preventDefault();${fn}" title="${l}" aria-label="${l}" class="px-2 py-1.5 rounded-lg hover:bg-white/70 text-xs font-bold ${cs.text}"><i class="fa-solid ${ic}"></i>${only?'':' '+l}</button>`;
+  return`<details data-c="${c.id}" ${force||!closedC.has(c.id)?'open':''} class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm"><summary class="${cs.bg} cursor-pointer px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+  <i class="fa-solid ${c.icon||'fa-building'} ${cs.text}"></i><div class="flex-1 min-w-[180px]"><h3 class="font-extrabold ${cs.titleText} leading-snug">${esc(c.name)}</h3><p class="text-xs ${cs.text}">${[c.taxCode?'MST '+esc(c.taxCode):'',c.entity==='HKD'?'Hộ kinh doanh':'Doanh nghiệp','GTGT theo '+(c.filingMode==='M'?'tháng':'quý'),esc(c.subtitle)].filter(Boolean).join(' · ')}</p></div>
+  <span class="text-sm font-bold ${cs.text}">${done}/${vt.length} xong</span>
+  <span class="adm-only flex">${btn(`openTaskModal('${c.id}')`,'fa-plus','Việc')}${btn(`openBundleModal('${c.id}')`,'fa-list-check','Báo cáo')}${btn(`openCompanyModal('${c.id}')`,'fa-pen','Sửa công ty',1)}${btn(`deleteCompany('${c.id}')`,'fa-trash','Xóa công ty',1)}</span></summary>
+  <div class="divide-y divide-slate-100 text-sm">${rows.join('')||`<p class="px-4 py-3 text-slate-400">${vt.length?'Không còn việc dở':'Chưa có việc nào'}</p>`}</div></details>`;
+}
+function rowHtml(c,t){
+  const b=dueBadge(t),due=effDue(t),mi=isM(t)?mInfo(t):null,lf=lateFine(t),p=getPct(t),L=curLog(t),r=rng(t),du=duOf(t),ps=t.paused;
+  const tag=mi?STEP_LABEL[stepOf(t)]:catOf(t)?'Báo cáo':TYPE_LABEL[t.deadlineType]||'',sub=[];
+  const R=catOf(t);if(R&&!R.rec&&!catOv[R.id]&&R.nom<R.d)sub.push(`<p class="text-slate-600">Hạn gốc ${fmt(R.nom)} trùng ngày nghỉ nên lùi sang ${fmt(R.d)}</p>`);
+  if(t.note)sub.push(`<p class="text-slate-500">${esc(t.note)}</p>`);
+  if(mi&&mi.pend.length>1)sub.push(`<p class="text-rose-600 font-bold">Còn ${mi.pend.length-1} kỳ sau cũng chưa xong: ${mi.pend.slice(1,4).map(x=>kyOf(t,x)+' hạn '+fmt(mDueOf(t,x))).join(', ')}${mi.pend.length>4?'…':''}</p>`);
+  if(isD(t)){const o=pendDues(t).slice(1);if(o.length)sub.push(`<p class="text-rose-600 font-bold">Còn ${o.length} ${t.deadlineType==='daily'?'ngày':'tuần'} nữa chưa bấm xong: ${o.slice(0,5).map(k=>fmt(k).slice(0,5)).join(', ')}${o.length>5?'…':''}</p>`)}
+  if(ps){const ov=ps.remindAt&&Date.now()>=ps.remindAt;sub.push(`<p class="text-amber-700 font-bold"><i class="fa-solid fa-pause"></i> Tạm dừng: ${esc(ps.reason)} (${ago(ps.at)})${ov?' <span class="text-rose-700">Đến giờ quay lại!</span>':''}</p>`)}
+  if(r){const next=du?(du<r.e?addDay(du):null):r.s;sub.push(`<p class="text-slate-600">${fmt(r.s)} đến ${fmt(r.e)}: ${du?'đã làm đến <b>'+fmt(du)+'</b>':'chưa bắt đầu'}${next&&du?`, làm tiếp từ <b class="text-indigo-700">${fmt(next)}</b>`:''}</p>`)}
+  if(L)sub.push(`<p class="text-slate-500">${esc(L.by)} (${ago(L.at)}): ${logText(L)}${p<100&&Date.now()-L.at>864e5?' <b class="text-rose-600">chưa cập nhật hơn 1 ngày</b>':''}</p>`);
+  if(lf)sub.push(`<p class="text-rose-700 font-bold">Dự kiến trừ ${money(lf)}</p>`);
+  const names=[...new Set([...PEOPLE,t.assignee].filter(Boolean))].sort();
+  const who=isStaff()?'':`<select onfocus="selAt=Date.now()" onchange="assign('${t.id}',this.value)" aria-label="Người làm" class="max-w-[150px] px-2 py-1.5 rounded-lg border font-bold ${t.assignee?'border-slate-200 bg-white text-slate-700':'border-rose-300 bg-rose-50 text-rose-700'}"><option value="">Chọn người làm</option>${names.map(n=>`<option value="${esc(n)}" ${n===t.assignee?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
+  const ib=(fn,ic,l,x='')=>`<button onclick="${fn}" title="${l}" aria-label="${l}" class="${x} w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-800"><i class="fa-solid ${ic} text-xs"></i></button>`;
+  return`<div class="px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2 ${ps?'bg-amber-50':''}">
+  <div class="flex items-start gap-3 flex-1 min-w-[240px]"><input type="checkbox" onchange="toggleTaskDone('${t.id}')" aria-label="Đánh dấu xong" title="Đánh dấu xong" class="mt-0.5 w-5 h-5 shrink-0 accent-indigo-600 cursor-pointer">
+  <div class="min-w-0"><p class="font-bold leading-snug">${esc(titleOf(t))}${tag?` <span class="text-xs font-semibold text-slate-400 whitespace-nowrap">${tag}</span>`:''}</p>${sub.length?`<div class="text-xs mt-0.5 space-y-0.5">${sub.join('')}</div>`:''}</div></div>
+  <div class="flex flex-wrap items-center gap-2 pl-8 sm:pl-0"><span class="px-2.5 py-1 rounded-lg font-bold whitespace-nowrap ${b.cls}">${fmt(due)} <span class="font-semibold">(${b.txt})</span></span>${who}
+  <button onclick="openProgressModal('${t.id}')" title="Cập nhật tiến độ / bàn giao" class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-slate-100"><span class="w-12 h-1.5 rounded-full bg-slate-200 overflow-hidden"><span class="block h-1.5 bg-indigo-500" style="width:${p}%"></span></span><b class="text-xs w-8 text-right">${p}%</b></button>
+  <span class="flex">${ps?ib(`resumeTask('${t.id}')`,'fa-play','Tiếp tục'):ib(`openPauseModal('${t.id}')`,'fa-pause','Tạm dừng')}${ib(`openTaskModal('${c.id}','${t.id}')`,'fa-pen','Sửa','adm-only')}${ib(`deleteTask('${c.id}','${t.id}')`,'fa-trash','Xóa','adm-only')}</span></div></div>`;
+}
+// Những gì sẽ tự hiện từ nay đến hết tháng tới
+function upcoming(){
+  const out=[],nx=addM(thisYM(),1),today=todayStr();
+  companies.forEach(c=>{
+    c.tasks.forEach(t=>{if(!isM(t)||!matchP(t))return;const p=addM(nx,-offOf(t));if(p>=startOf(t,p)&&diffM(startOf(t,p),p)%stepOf(t)===0&&!doneMap(t)[p]&&!mInfo(t).pend.includes(p))out.push({c,name:titleOf(t,p),who:t.assignee,due:mDueOf(t,p),open:nx+'-01'})});
+    if(!isStaff()&&!pfv())bundleItems(c).forEach(i=>{if(i.opt||i.rec||hasRep(c,i))return;const o=openDate(i);if(o>today&&o.slice(0,7)<=nx&&!cfg.skip.includes(c.id+'|'+i.id))out.push({c,name:i.n,who:'',due:catDue(i),open:o})});
+  });
+  return out.sort((a,b)=>a.due.localeCompare(b.due));
+}
+function fillSel(el,all,items){const cur=el.value;el.innerHTML=`<option value="">${all}</option>`+items.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');el.value=items.some(i=>i[0]===cur)?cur:''}
+function renderDone(){
+  fillSel(doneCo,'Tất cả công ty',companies.map(c=>[c.id,c.name]));
+  const now=[],old=[],who=pfv(),q=searchInput.value.toLowerCase().trim();
+  companies.forEach(c=>{if(doneCo.value&&c.id!==doneCo.value)return;c.tasks.forEach(t=>{
+    const dn=isDone(t),cur=dn&&isRecurring(t)?curKey(t):'',h=histOf(t);
+    if(dn){const x=h.find(y=>y.k===cur);now.push({c,t,live:true,k:cur,at:x?x.at:t.doneAt||'',by:(x?x.by:t.doneBy)||t.assignee||''})}
+    if(isRecurring(t))h.forEach((x,i)=>{if(x.k!==cur)old.push({c,t,k:x.k,re:isD(t)&&i>=h.length-HK&&x.k>=DW_FROM[t.deadlineType]&&x.k>=(t.dueDate||''),at:x.at,by:x.by||t.assignee||''})});
+  })});
+  const per=r=>!isM(r.t)?'':isVatM(r.t)?addM(r.k.slice(0,7),-1):r.k;
+  const nm=r=>isM(r.t)?titleOf(r.t,per(r)):r.t.name+(r.k&&isRecurring(r.t)?' ('+fmt(r.k)+')':'');
+  const f=a=>a.filter(r=>(!who||r.by===who||r.t.assignee===who)&&(!q||(r.c.name+' '+nm(r)).toLowerCase().includes(q))).sort((a,b)=>(b.at||b.k).localeCompare(a.at||a.k));
+  const row=r=>{const p=per(r),n=r.live&&p?addM(p,stepOf(r.t)):'';
+    return`<div class="flex items-start gap-3 bg-slate-50 rounded-xl px-3 py-2"><i class="fa-solid fa-circle-check text-emerald-600 mt-1"></i><div class="flex-1 min-w-0"><b>${esc(nm(r))}</b> <span class="text-slate-500">${esc(r.c.name)}</span><p class="text-xs text-slate-500">${r.at?'Xong '+fmt(r.at):'Không rõ ngày xong'}${r.by?', '+esc(r.by):''}${n?`. Kỳ tới ${kyOf(r.t,n)}, hạn ${fmt(mDueOf(r.t,n))}, tự hiện 01/${fmt(addM(n,offOf(r.t))+'-01').slice(3)}`:r.live&&r.t.deadlineType==='daily'?'. Ngày làm việc kế tiếp tự hiện lại':r.live&&r.t.deadlineType==='weekly'?'. Tuần sau tự hiện lại':''}</p></div>${r.live||p||r.re?`<button onclick="reopenP('${r.t.id}','${r.k}')" class="text-xs font-bold text-indigo-600 px-2 py-1">Mở lại</button>`:''}${r.live?`<button onclick="deleteTask('${r.c.id}','${r.t.id}')" class="adm-only text-slate-400 hover:text-rose-600 px-1 py-1" title="Xóa" aria-label="Xóa"><i class="fa-solid fa-trash text-xs"></i></button>`:''}</div>`};
+  const a=f(now),b=f(old);
+  doneList.innerHTML=(a.map(row).join('')||'<p class="text-slate-500">Chưa có việc hoàn thành.</p>')+(b.length?`<p class="font-bold pt-2">Các kỳ trước (${b.length})</p>`+b.slice(0,300).map(row).join(''):'');
+}
+function toggleView(){viewMode=viewMode==='list'?'card':'list';localStorage.setItem('qlcv_view2',viewMode);renderCompanies()}
+
+// ---------- Tự thêm báo cáo cố định ----------
+const hasRep=(c,i)=>c.tasks.some(t=>t.deadlineType==='R:'+i.id);
+function autoAdd(){
+  if(!ME||isStaff())return 0;let n=0;const today=todayStr();
+  companies.forEach(c=>bundleItems(c).forEach(i=>{
+    const due=catDue(i),key=c.id+'|'+i.id;
+    if(i.opt||due<today||openDate(i)>today||cfg.skip.includes(key)||tried.has(key)||hasRep(c,i))return;
+    tried.add(key);c.tasks.push({id:('t_a_'+c.id+'_'+i.id).slice(0,64),name:i.n,deadlineType:'R:'+i.id,dueDate:due,note:i.b,done:false,assignee:''});n++}));
+  if(n){save();renderCompanies()}return n;
+}
+// ---------- Phạt ----------
+// Mỗi dòng: [người, công ty, việc, kỳ, hạn, ngày xong, tiền]
+function fineRows(pre){
+  const out=[];
+  companies.forEach(c=>c.tasks.forEach(t=>{
+    const add=(k,due,dn)=>{if(due.startsWith(pre)&&fineOf(t)&&(dn?dn>due:daysDiff(due)<0))out.push([t.assignee||'',c.name,nameOf(t),k,due,dn||'',fineOf(t)])};
+    if(isM(t)){const i=mInfo(t),dm=doneMap(t);[...new Set([...Object.keys(dm),...i.pend])].forEach(p=>add(kyOf(t,p),mDueOf(t,p),dm[p]))}
+    else if(isD(t)){const i=dInfo(t),fr=[DW_FROM[t.deadlineType],t.dueDate||''].sort()[1];Object.keys(i.dm).filter(k=>k>=fr).forEach(k=>add('',k,i.dm[k]));i.pend.forEach(k=>add('',k,''))}
+    else if(!t.done||t.doneAt)add('',effDue(t),t.done?t.doneAt:'');
+  }));
+  return out;
+}
+function finePeriod(){
+  const m=fineMonth.value,y=fineYear.checked;
+  if(!y)return{key:m,rows:cfg.closed[m]?cfg.closed[m].rows:fineRows(m)};
+  const yr=m.slice(0,4),months=Array.from({length:12},(_,i)=>yr+'-'+String(i+1).padStart(2,'0'));
+  return{key:yr,rows:months.flatMap(k=>cfg.closed[k]?cfg.closed[k].rows:fineRows(k))};
+}
+function fineTotals(rows){const m={};rows.forEach(r=>{const k=r[0]||'Chưa phân công';m[k]=m[k]||[0,0];m[k][0]++;if(r[0])m[k][1]+=r[6]});return Object.entries(m)}
+function initFine(){fineMonth.value=todayStr().slice(0,7);fineYear.checked=false;renderFine()}
+function renderFine(){
+  if(!fineMonth.value)return;const{rows}=finePeriod(),cl=!fineYear.checked&&cfg.closed[fineMonth.value];
+  closeBtn.classList.toggle('hidden',fineYear.checked);closeBtn.innerText=cl?'Bỏ chốt tháng':'Đánh dấu đã chốt phạt tháng';
+  fineBody.innerHTML=(cl?`<p class="font-bold text-emerald-700">Đã chốt ${fmt(cl.at)}. Số liệu được giữ nguyên.</p>`:'')+(rows.length?fineTotals(rows).map(([n,v])=>`<details class="bg-slate-50 rounded-xl p-2"><summary><b>${esc(n)}</b>: ${v[0]} lỗi, <b class="text-rose-600">${money(v[1])}</b></summary>${rows.filter(r=>(r[0]||'Chưa phân công')===n).map(r=>`<p class="pl-3">• ${esc(r[1])}: ${esc(r[2])} ${esc(r[3])}, hạn ${fmt(r[4])}, ${r[5]?'xong trễ '+fmt(r[5]):'chưa xong'}</p>`).join('')}</details>`).join(''):'<p class="text-slate-400">Không có khoản phạt trong khoảng này.</p>');
+}
+function closeMonth(){
+  const m=fineMonth.value,closed={...cfg.closed};
+  if(closed[m]){if(!confirm('Bỏ chốt tháng này? Số liệu sẽ được tính lại.'))return;delete closed[m]}
+  else{if(!confirm('Chốt phạt tháng '+m+'? Việc quá hạn sau thời điểm này sẽ không được cộng thêm vào tháng đã chốt.'))return;closed[m]={at:todayStr(),rows:fineRows(m)}}
+  Object.keys(closed).sort().slice(0,-24).forEach(k=>delete closed[k]);
+  cfg={...cfg,closed};save();renderFine();
+}
+function exportFine(){
+  const{key,rows}=finePeriod();
+  const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+  const data=[['Nhân viên','Công ty','Công việc','Kỳ','Hạn','Ngày hoàn thành','Tiền phạt (đ)'],...rows.map(r=>[r[0]||'Chưa phân công',r[1],r[2],r[3],fmt(r[4]),r[5]?fmt(r[5]):'Chưa xong',r[0]?r[6]:0]),[],['Nhân viên','Số lỗi','Tổng phạt (đ)'],...fineTotals(rows).map(([n,v])=>[n,...v])];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+data.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  a.download='phat-'+key+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+}
+// ---------- Phân công & Tiến độ ----------
+const pfv=()=>{const e=document.getElementById('personFilter');return e?e.value:''};
+const matchP=t=>{const v=pfv();return !v||(t.assignee||'')===v};
+const lastLog=t=>t.log&&t.log.length?t.log[t.log.length-1]:null;
+const hasRange=t=>!!(t.rangeStart&&t.rangeEnd&&t.rangeStart<=t.rangeEnd);
+// Khoảng ngày cần làm; việc hàng tháng tự lấy trọn tháng của kỳ đang làm
+function rng(t){if(!hasRange(t))return null;if(!isM(t))return{s:t.rangeStart,e:t.rangeEnd};const p=mInfo(t).p,n=stepOf(t);return n===12?null:{s:addM(p,1-n)+'-01',e:dayIn(p,31)}}
+function duOf(t){const r=rng(t),u=t.doneUntil;if(!r||!u||u<r.s)return'';return u<=r.e?u:isM(t)?'':r.e}
+// Chỉ lấy ghi chú bàn giao của kỳ hiện tại
+const curLog=t=>!isRecurring(t)||t.pKey===effDue(t)?lastLog(t):null;
+const dayN=(a,b)=>Math.round((parseD(b)-parseD(a))/864e5);
+const addDay=s=>{const d=parseD(s);d.setDate(d.getDate()+1);return ymd(d)};
+function recalcPct(t){
+  const r=rng(t);if(!r)return;const u=duOf(t);
+  t.pct=u?Math.round((dayN(r.s,u)+1)/(dayN(r.s,r.e)+1)*100):0;
+  if(!isM(t)||u)t.pKey=effDue(t);
+}
+function getPct(t){if(isDone(t))return 100;if(isRecurring(t)&&t.pKey!==effDue(t))return 0;return Math.max(0,Math.min(100,t.pct||0))}
+function refreshPeople(){
+  const m={};PEOPLE.forEach(n=>m[n]=[0,0]);
+  companies.forEach(c=>c.tasks.forEach(t=>{(t.log||[]).concat(t.hist||[]).forEach(l=>{if(l.by)m[l.by]=m[l.by]||[0,0]});if(!t.assignee)return;
+    const x=m[t.assignee]=m[t.assignee]||[0,0];if(!isDone(t)){x[0]++;if(daysDiff(effDue(t))<0)x[1]++}}));
+  const names=Object.keys(m).sort();
+  fillSel(personFilter,'Tất cả người làm',names.map(n=>[n,n+` (${m[n][0]} việc${m[n][1]?', '+m[n][1]+' quá hạn':''})`]));
+  peopleList.innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');
+}
+function logText(L){return [L.doneUntil?'làm đến '+fmt(L.doneUntil):L.pct+'%',L.note].filter(Boolean).map(esc).join(' — ')}
+function openProgressModal(id){
+  const f=findTask(id);if(!f)return;const t=f.t;
+  document.querySelector('#progressModal form').reset();
+  progTaskId.value=id;progTaskLabel.innerText=f.c.name+' • '+titleOf(t);
+  progBy.value=ME?ME.name:'';progBy.readOnly=true;progAssignee.value=t.assignee||'';
+  const r=rng(t);progDateWrap.classList.toggle('hidden',!r);progPctWrap.classList.toggle('hidden',!!r);
+  if(r){progDoneUntil.value=duOf(t);progDoneUntil.min=r.s;progDoneUntil.max=r.e;progRangeHint.innerText=`Mốc cần hoàn thành: ${fmt(r.s)} → ${fmt(r.e)}. Thanh % tự tính theo ngày.`}
+  else{progPct.value=getPct(t);progPctVal.innerText=progPct.value+'%'}
+  const log=(t.log||[]).slice(-4).reverse();
+  progHistory.innerHTML=log.length?'<b>Lịch sử bàn giao gần đây:</b>'+log.map(l=>`<div>• ${esc(l.by)}, ${new Date(l.at).toLocaleString('vi-VN')}: ${logText(l)}</div>`).join(''):'Chưa có cập nhật tiến độ nào.';
+  openModal('progressModal');
+}
+function handleProgressSubmit(e){
+  e.preventDefault();const f=findTask(progTaskId.value);if(!f)return;const t=f.t;
+  if(hasRange(t)){if(!progDoneUntil.value){alert('Hãy chọn ngày đã làm đến');return}t.doneUntil=progDoneUntil.value;recalcPct(t)}
+  else{t.pct=+progPct.value;t.pKey=effDue(t)}
+  const by=progBy.value.trim();localStorage.setItem('biz_last_user',by);
+  const na=progAssignee.value.trim();if(na)t.assignee=na;
+  t.log=(t.log||[]).concat({at:Date.now(),by,pct:t.pct||0,doneUntil:hasRange(t)?t.doneUntil:null,note:progNote.value.trim()}).slice(-15);
+  if((t.pct||0)>=100&&!isDone(t)){setDone(t,true);delete t.paused}
+  save();closeModal('progressModal');renderCompanies();
+}
+
+// ---------- Lịch báo cáo cố định: tự sinh cho mọi năm ----------
+// Mỗi mẫu: [mã, nhóm, tên, đối tượng, ghi chú, tháng-ngày hạn gốc, cách dời khi trùng ngày nghỉ, thêm]
+// 'f' = lùi sang ngày làm việc kế tiếp; 'b' = làm trước, về ngày làm việc liền trước. {y} = năm báo cáo.
+const G1='Thuế theo kỳ (tháng / quý)',G2='Thuế & BCTC cuối năm',G3='Lao động – An toàn – Y tế',G4='Môi trường – Thiên tai';
+const DH=['DN','HKD'],D1=['DN'];
+// prev:1 = báo cáo của năm trước năm đến hạn; id có {y} thì gắn 2 số cuối năm báo cáo
+const REP=[
+['QT_TNDN',G2,'Quyết toán thuế TNDN + nộp BCTC năm {y} (kèm phụ lục giao dịch liên kết nếu có)',D1,'90 ngày kể từ cuối năm tài chính (Luật Kế toán 2015, TT 99/2025)','03-31','f',{prev:1}],
+['QT_TNCN_DN',G2,'Quyết toán thuế TNCN năm {y} (tổ chức trả thu nhập)',D1,'Ngày cuối tháng thứ 3 sau năm dương lịch','03-31','f',{prev:1}],
+['HKD_TB',G2,'Thông báo doanh thu năm {y} (mẫu 01/TKN-CNKD) – HKD doanh thu ≤1 tỷ',['HKD'],'Hạn 31/1; NĐ 68/2026/NĐ-CP','01-31','f',{prev:1}],
+['HKD_QT',G2,'Quyết toán thuế TNCN năm {y} (02/CNKD-TNCN-QTT) – HKD thuộc diện phải quyết toán',['HKD'],'HKD doanh thu >3 tỷ hoặc chọn tính theo thu nhập; ngưỡng đổi từ 2027','03-31','f',{prev:1,opt:1}],
+['CONGKHAI',G2,'Công khai BCTC năm {y} (đơn vị thuộc diện công khai)',D1,'120 ngày = 30/4 trùng nghỉ lễ nên đặt làm trước','04-30','b',{prev:1,opt:1}],
+['DHCD',G2,'Họp ĐHĐCĐ thường niên năm {y} (công ty cổ phần)',D1,'Trong 4 tháng từ cuối năm tài chính (kiểm tra điều lệ)','04-30','b',{opt:1}],
+['LD_Y{y}',G3,'Báo cáo tình hình sử dụng lao động năm {y} (mẫu 01/PLI)',DH,'Trước ngày 5/12 (NĐ 145/2020); địa phương có thể quy định hạn riêng','12-04','b',{}],
+['LD_6M{y}',G3,'Báo cáo tình hình sử dụng lao động 6 tháng đầu năm {y}',DH,'Trước ngày 5/6; địa phương có thể quy định hạn riêng','06-04','b',{}],
+['TNLD_Y{y}',G3,'Báo cáo tai nạn lao động năm {y} (kể cả không phát sinh)',DH,'Trước ngày 10/1 (NĐ 39/2016); gửi Sở Nội vụ','01-09','b',{prev:1}],
+['ATVSLD_Y{y}',G3,'Báo cáo công tác an toàn, vệ sinh lao động năm {y}',DH,'Trước ngày 10/1 (TT 07/2016)','01-09','b',{prev:1}],
+['YTLD_Y{y}',G3,'Báo cáo y tế lao động năm {y}',DH,'Trước ngày 10/1 (TT 19/2016/TT-BYT)','01-09','b',{prev:1}],
+['TNLD_6M{y}',G3,'Báo cáo tai nạn lao động 6 tháng đầu năm {y}',DH,'Trước ngày 5/7','07-04','b',{}],
+['YTLD_6M{y}',G3,'Báo cáo y tế lao động 6 tháng đầu năm {y}',DH,'Trước ngày 5/7','07-04','b',{}],
+['KSK',G3,'Khám sức khỏe định kỳ cho người lao động năm {y} (mốc tự đặt)',DH,'Ít nhất 1 lần/năm; công việc nặng nhọc, độc hại 6 tháng/lần','12-15','b',{opt:1}],
+['NLDNN_Y{y}',G3,'Báo cáo sử dụng lao động nước ngoài – năm {y} (nếu có)',DH,'Trước ngày 5/1','01-04','b',{prev:1,opt:1}],
+['NLDNN_6M{y}',G3,'Báo cáo sử dụng lao động nước ngoài – 6 tháng {y} (nếu có)',DH,'Trước ngày 5/7','07-04','b',{opt:1}],
+['MT_Y{y}',G4,'Báo cáo công tác bảo vệ môi trường năm {y} (cơ sở có GPMT / đăng ký môi trường)',DH,'Trước ngày 5/1 (TT 02/2022, sửa đổi 2026 – kiểm tra lại)','01-04','b',{prev:1,opt:1}],
+['PCTT1',G4,'Đóng Quỹ phòng, chống thiên tai năm {y} – đợt 1 (≥50%)',D1,'0,02% tổng tài sản (tối thiểu 500k, tối đa 100 triệu); theo thông báo UBND địa phương','07-31','b',{}],
+['PCTT2',G4,'Đóng Quỹ phòng, chống thiên tai năm {y} – phần còn lại',D1,'Trước ngày 30/11; theo thông báo UBND địa phương','11-29','b',{}]];
+// Ngày nghỉ lễ đã công bố (thêm lịch nghỉ Tết các năm sau vào đây). Lễ cố định 1/1, 30/4, 1/5, 2/9 tự tính.
+const HOL=["2027-01-01","2027-02-04","2027-02-05","2027-02-08","2027-02-09","2027-02-10","2027-04-16","2027-04-30","2027-05-03","2027-09-02","2027-09-03"];
+const isOff=d=>d.getDay()===0||d.getDay()===6||HOL.includes(ymd(d))||['01-01','04-30','05-01','09-02'].includes(ymd(d).slice(5));
+function rollFwd(d){while(isOff(d))d.setDate(d.getDate()+1);return d}
+function rollBack(d){while(isOff(d))d.setDate(d.getDate()-1);return d}
+const CATALOG=[{id:'VAT_M',g:G1,n:'Khai thuế GTGT hàng tháng',e:DH,b:'Hạn ngày 20 tháng sau; HKD doanh thu >50 tỷ bắt buộc khai tháng',m:'M',rec:'monthly',day:20}],CAT={};
+function buildCatalog(){
+  const Y=new Date().getFullYear();
+  const add=(o,nom,r)=>{if(CAT[o.id])return;o.nom=nom;o.d=ymd((r==='f'?rollFwd:rollBack)(parseD(nom)));if(o.d<'2026-12-01')return;CATALOG.push(o);CAT[o.id]=o};
+  CAT.VAT_M=CATALOG[0];
+  for(let y=2026;y<=Y+2;y++){
+    const yy=String(y).slice(2);
+    for(let q=1;q<=4;q++){
+      const nom=dayIn(q===4?(y+1)+'-01':y+'-'+String(q*3+1).padStart(2,'0'),31);
+      add({id:'VAT_Q'+q+yy,g:G1,n:`Khai thuế GTGT quý ${q}/${y}`,e:DH,b:'Hạn: ngày cuối tháng đầu quý sau (HKD >1 tỷ: mẫu 01/CNKD)',m:'Q'},nom,'f');
+      add({id:'TNCN_Q'+q+yy,g:G1,n:`Khai thuế TNCN khấu trừ + tạm nộp thuế TNDN quý ${q}/${y}`,e:D1,b:'TNCN khai theo quý từ 1/7/2026 (TT 89/2026); tạm nộp TNDN 4 quý ≥80% số quyết toán'},nom,'f');
+    }
+    REP.forEach(([id,g,n,e,b,md,r,x])=>{const ry=x.prev?y-1:y;
+      add({id:id.includes('{y}')?id.replace('{y}',String(ry).slice(2)):y===2027?id:id+'_'+yy,g,n:n.replace('{y}',ry),e,b,...(x.opt?{opt:1}:{})},y+'-'+md,r)});
+  }
+}
+buildCatalog();
+const catOf=t=>(t.deadlineType||'').startsWith('R:')?(CAT[t.deadlineType.slice(2)]||null):null;
+function catDue(R){if(R.rec)return ymd(rollFwd(parseD(dayIn(thisYM(),+(catOv[R.id]||R.day)))));return catOv[R.id]||R.d}
+// Ngày báo cáo tự hiện: đầu tháng đến hạn; hạn trong 10 ngày đầu tháng thì trước 15 ngày
+function openDate(R){
+  if(R.rec)return thisYM()+'-01';
+  const base=catOv[R.id]||R.nom,first=base.slice(0,7)+'-01';if(+base.slice(8)>10)return first;
+  const d=parseD(base);d.setDate(d.getDate()-15);return ymd(d);
+}
+const shiftDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return ymd(d)};
+const catRange=()=>{const a=shiftDays(-14),b=shiftDays(400);return CATALOG.filter(i=>i.rec||(catDue(i)>=a&&catDue(i)<=b)).sort((x,y)=>catDue(x).localeCompare(catDue(y)))};
+function saveCatalog(){
+  CATALOG.forEach(i=>{const e=document.getElementById('cd_'+i.id);if(!e)return;const v=e.value,def=i.rec?String(i.day):i.d;if(v&&v!==def)catOv[i.id]=v;else delete catOv[i.id]});
+}
+function resetCatalog(){if(confirm('Đặt lại toàn bộ ngày báo cáo theo mặc định?')){catOv={};save();fillGlobal();renderCompanies()}}
+// Thêm sớm / thêm mục tùy chọn cho một công ty
+let bundleCid=null;
+const bundleItems=c=>catRange().filter(i=>i.e.includes(c.entity||'DN')&&(!i.m||i.m===(c.filingMode||'Q')));
+function openBundleModal(cid){
+  const c=companies.find(x=>x.id===cid);if(!c)return;bundleCid=cid;
+  bundleLabel.innerText=c.name+'. Mục không ghi "tùy chọn" sẽ tự thêm khi tới tháng, chỉ tick nếu muốn thêm sớm.';
+  bundleList.innerHTML=bundleItems(c).map(i=>{const has=hasRep(c,i),sk=cfg.skip.includes(c.id+'|'+i.id);
+    return `<label class="flex items-start gap-2 bg-slate-50 rounded-xl p-2.5 ${has?'opacity-60':''}"><input type="checkbox" class="bchk mt-1 accent-indigo-600" value="${i.id}" ${has?'checked disabled':''}><div class="min-w-0"><p class="font-bold leading-snug">${esc(i.n)}</p><p class="text-xs text-slate-500">${i.rec?'Hàng tháng, ngày '+(catOv[i.id]||i.day):'Hạn '+fmt(catDue(i))}, ${has?'đã có':i.opt?'<b>tùy chọn</b>':sk?'<b>đã tắt tự thêm</b>':'tự thêm '+fmt(openDate(i))}. ${esc(i.b)}</p></div></label>`}).join('')||'<p class="text-slate-400">Không có mục phù hợp.</p>';
+  openModal('bundleModal');
+}
+function handleBundleSubmit(){
+  const c=companies.find(x=>x.id===bundleCid);if(!c)return;
+  document.querySelectorAll('#bundleList .bchk:checked:not(:disabled)').forEach((e,k)=>{const i=CAT[e.value];if(!i||hasRep(c,i))return;
+    let due=catDue(i);if(i.rec&&due<todayStr())due=dayIn(addM(thisYM(),1),i.day); // đã qua hạn tháng này: bắt đầu từ kỳ sau
+    cfg={...cfg,skip:cfg.skip.filter(x=>x!==c.id+'|'+i.id)};
+    c.tasks.push({id:'t_'+Date.now()+'_'+k,name:i.n,deadlineType:'R:'+i.id,dueDate:due,note:i.b,done:false,assignee:''})});
+  save();closeModal('bundleModal');renderCompanies();
+}
+
+// ---------- Quản lý dữ liệu: xuất / nhập / làm mới ----------
+const SAFE_ID=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(v);
+const ICONS=['fa-building','fa-store','fa-calculator','fa-briefcase','fa-truck','fa-utensils'];
+const isDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
+const str=(v,n=300)=>typeof v==='string'?v.slice(0,n):'';
+const isYM=v=>typeof v==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+const clampPct=v=>Math.max(0,Math.min(100,Math.round(+v||0)));
+function toggleDataMenu(e){e.stopPropagation();document.getElementById('dataMenu').classList.toggle('hidden')}
+document.addEventListener('click',e=>{if(!e.target.closest('#dataWrap'))document.getElementById('dataMenu').classList.add('hidden')});
+function exportData(){
+  const data={app:'BizTrack',version:2,exportedAt:new Date().toISOString(),companies,globalDeadlines,catalog:catOv,cfg};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  a.download='quan-ly-cong-viec-sao-luu-'+todayStr()+'.json';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1500);document.getElementById('dataMenu').classList.add('hidden');
+}
+// Làm sạch dữ liệu nhập vào (file lạ có thể chứa mã độc): chỉ giữ các trường đã biết, kiểm tra từng giá trị
+function sanitizeImport(d){
+  const arr=Array.isArray(d)?d:(d&&Array.isArray(d.companies)?d.companies:null);
+  if(!arr||arr.length>500)return null;
+  const cs=new Set(),ts=new Set();let k=0;const companies=[],steps={};
+  const okTypes=['custom','daily','weekly','monthly','Q1','Q2','Q3','Q4','YEAR'];
+  for(const c of arr){
+    if(!c||typeof c!=='object'||typeof c.name!=='string'||!Array.isArray(c.tasks))return null;
+    const id=SAFE_ID(c.id)&&!cs.has(c.id)?c.id:'c_'+Date.now()+'_'+(k++);cs.add(id);
+    const tasks=c.tasks.slice(0,2000).map(t=>{
+      if(!t||typeof t!=='object')return null;
+      const tid=SAFE_ID(t.id)&&!ts.has(t.id)?t.id:'t_'+Date.now()+'_'+(k++);ts.add(tid);
+      const dt=t.deadlineType,ok=okTypes.includes(dt)||(typeof dt==='string'&&dt.startsWith('R:')&&CAT[dt.slice(2)]);
+      const o={id:tid,name:str(t.name),deadlineType:ok?dt:'custom',dueDate:isDate(t.dueDate)?t.dueDate:todayStr(),note:str(t.note),done:!!t.done,assignee:str(t.assignee,100)};
+      if(dt==='monthly'){o.day=Math.min(31,Math.max(1,Math.round(+t.day)||20));o.off=t.off===0?0:1;if(isYM(t.start))o.start=t.start;const sp=+(t.step||((d.cfg||{}).step||{})[t.id]);if(sp===3||sp===12){o.step=sp;steps[tid]=sp}o.doneP=Object.fromEntries(Object.entries(t.doneP||{}).filter(([p,v])=>isYM(p)&&isDate(v)))}
+      if(t.doneBy)o.doneBy=str(t.doneBy,100);
+      if(Array.isArray(t.hist))o.hist=t.hist.filter(h=>h&&(isDate(h.k)||isYM(h.k))).slice(-60).map(h=>({k:h.k,at:isDate(h.at)?h.at:'',by:str(h.by,100)}));
+      if(t.fine!=null)o.fine=Math.max(0,+t.fine||0);
+      ['doneAt','doneKey','rangeStart','rangeEnd','doneUntil','pKey'].forEach(f=>{if(isDate(t[f]))o[f]=t[f]});
+      if(t.pct!==undefined)o.pct=clampPct(t.pct);
+      if(t.paused&&typeof t.paused==='object')o.paused={at:+t.paused.at||Date.now(),reason:str(t.paused.reason,200),remindAt:t.paused.remindAt?+t.paused.remindAt:null,notified:!!t.paused.notified};
+      if(Array.isArray(t.log))o.log=t.log.filter(l=>l&&typeof l==='object').slice(-15).map(l=>({at:+l.at||Date.now(),by:str(l.by,100),pct:clampPct(l.pct),doneUntil:isDate(l.doneUntil)?l.doneUntil:null,note:str(l.note,300)}));
+      return o;
+    }).filter(Boolean);
+    companies.push({id,name:str(c.name),taxCode:str(c.taxCode,40),subtitle:str(c.subtitle),icon:ICONS.includes(c.icon)?c.icon:'fa-building',bgColor:PASTEL_COLORS.some(x=>x.bg===c.bgColor)?c.bgColor:PASTEL_COLORS[0].bg,entity:c.entity==='HKD'?'HKD':'DN',filingMode:c.filingMode==='M'?'M':'Q',tasks});
+  }
+  const g=(d&&!Array.isArray(d)&&d.globalDeadlines)||{},gd={};
+  Object.keys(DEFAULT_GD).forEach(x=>gd[x]=isDate(g[x])?g[x]:DEFAULT_GD[x]);
+  const cat={},cv=(d&&!Array.isArray(d)&&d.catalog)||{};
+  Object.keys(cv).forEach(id=>{if(CAT[id]&&(CAT[id].rec?/^\d{1,2}$/.test(String(cv[id])):isDate(cv[id])))cat[id]=String(cv[id])});
+  const x=(d&&d.cfg)||{},closed={};
+  Object.entries(x.closed||{}).forEach(([m,v])=>{if(isYM(m)&&v&&Array.isArray(v.rows))closed[m]={at:isDate(v.at)?v.at:todayStr(),rows:v.rows.filter(Array.isArray).slice(0,2000).map(r=>[str(r[0],100),str(r[1]),str(r[2]),str(r[3],30),isDate(r[4])?r[4]:'',isDate(r[5])?r[5]:'',Math.max(0,+r[6]||0)])}});
+  const cf={step:steps,fine:x.fine!=null?Math.max(0,+x.fine||0):DEFAULT_CFG.fine,auto:true,closed,skip:Array.isArray(x.skip)?x.skip.slice(-500).map(v=>str(v,140)):[]};
+  return{companies,gd,cat,cfg:cf};
+}
+function importData(inp){
+  const f=inp.files[0];inp.value='';document.getElementById('dataMenu').classList.add('hidden');if(!f)return;
+  if(f.size>5*1024*1024){alert('File quá lớn (tối đa 5 MB).');return}
+  const r=new FileReader();
+  r.onload=()=>{
+    let d;try{d=JSON.parse(r.result)}catch(e){alert('File không phải JSON hợp lệ.');return}
+    const clean=sanitizeImport(d);if(!clean){alert('File không đúng định dạng sao lưu của BizTrack.');return}
+    if(!confirm(`Khôi phục ${clean.companies.length} công ty từ file "${f.name}"?\n\nToàn bộ dữ liệu hiện có TRÊN MÁY CHỦ sẽ bị thay thế (nhân viên cũng sẽ thấy thay đổi).`))return;
+    companies=clean.companies;globalDeadlines=clean.gd;catOv=clean.cat;cfg=clean.cfg;
+    save();hideToast();renderCompanies();alert('Đã khôi phục. Dữ liệu đang được đồng bộ lên máy chủ.');
+  };
+  r.onerror=()=>alert('Không đọc được file.');
+  r.readAsText(f);
+}
+
+// ---------- Kết nối máy chủ Google Apps Script ----------
+const API_URL='https://script.google.com/macros/s/AKfycbzmGnmxbSfRluOlp_G-SqRH5mSxEhyXxEVOw8xWHml4DqCV0k60_vRhp9U_6MIpuzyIVQ/exec';
+let ME=null,TOKEN=null,PEOPLE=[],baseC={},baseT={},baseM='',dirty=false,inflight=false,again=false,syncTimer=null,retryTimer=null;
+const isStaff=()=>!!ME&&ME.role!=='admin';
+const sj=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
+const coPlain=c=>({name:c.name||'',taxCode:c.taxCode||'',subtitle:c.subtitle||'',icon:c.icon||'fa-building',bgColor:c.bgColor||PASTEL_COLORS[0].bg,entity:c.entity==='HKD'?'HKD':'DN',filingMode:c.filingMode==='M'?'M':'Q'});
+const tPlain=(t,cid)=>{const o={...t};delete o.u;delete o.bu;o.companyId=cid;if(!o.assignee)o.assignee='';return o};
+function setStatus(t,bad){const e=document.getElementById('syncState');e.innerText=t;e.className='hidden sm:inline text-[11px] font-bold '+(bad?'text-rose-600':'text-slate-400')}
+async function api(body,noToken){
+  const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(noToken?body:{...body,token:TOKEN})});
+  const d=await r.json();
+  if(!d.ok&&d.error==='AUTH'){forceLogin('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');throw new Error('AUTH')}
+  return d;
+}
+function applySnapshot(d){
+  if(!d||!d.ok)throw new Error((d&&d.error)||'SYNC'); // không ghi đè màn hình khi máy chủ báo lỗi
+  companies=d.companies||[];globalDeadlines={...DEFAULT_GD,...((d.meta&&d.meta.gd)||{})};catOv=(d.meta&&d.meta.cat)||{};cfg={...DEFAULT_CFG,...((d.meta&&d.meta.cfg)||{})};PEOPLE=d.people||[];
+  baseC={};baseT={};companies.forEach(c=>{baseC[c.id]=sj(coPlain(c));(c.tasks||[]).forEach(t=>baseT[t.id]=sj(tPlain(t,c.id)))});
+  baseM=sj([globalDeadlines,catOv,cfg]);dirty=false;renderCompanies();autoAdd();
+}
+function buildChanges(){
+  const ch={companies:[],delCompanies:[],tasks:[],delTasks:[]},curC={},curT={};
+  companies.forEach(c=>{curC[c.id]=1;if(baseC[c.id]!==sj(coPlain(c)))ch.companies.push({id:c.id,...coPlain(c)});
+    c.tasks.forEach(t=>{curT[t.id]=1;if(baseT[t.id]!==sj(tPlain(t,c.id)))ch.tasks.push({...tPlain(t,c.id),bu:t.u||0})})});
+  Object.keys(baseC).forEach(id=>{if(!curC[id])ch.delCompanies.push(id)});
+  Object.keys(baseT).forEach(id=>{if(!curT[id])ch.delTasks.push(id)});
+  if(sj([globalDeadlines,catOv,cfg])!==baseM)ch.meta={gd:globalDeadlines,cat:catOv,cfg};
+  if(isStaff())return{tasks:ch.tasks};
+  return ch;
+}
+function scheduleSync(){if(!TOKEN)return;dirty=true;setStatus('Đang lưu…');clearTimeout(syncTimer);syncTimer=setTimeout(flush,700)}
+async function flush(){
+  if(!TOKEN)return;if(inflight){again=true;return}
+  const ch=buildChanges();
+  if(!(ch.companies&&ch.companies.length)&&!(ch.delCompanies&&ch.delCompanies.length)&&!ch.tasks.length&&!(ch.delTasks&&ch.delTasks.length)&&!ch.meta){dirty=false;setStatus('✓ Đã lưu');return}
+  inflight=true;again=false;
+  try{
+    const d=await api({action:'push',changes:ch});
+    if(!d.ok){setStatus('⚠ '+(d.error||'Lỗi lưu'),true);applySnapshot(await api({action:'sync'}));return}
+    if(d.rejected&&d.rejected.length)alert('Một số thay đổi không được chấp nhận (không đủ quyền hoặc người nhận chưa có tài khoản).');
+    if(again){ // có thay đổi mới trong lúc lưu: chỉ cập nhật mốc đồng bộ, rồi lưu tiếp
+      (ch.companies||[]).forEach(c=>baseC[c.id]=sj(coPlain(c)));ch.tasks.forEach(t=>{const x={...t};delete x.bu;baseT[t.id]=sj(x)});
+      (ch.delCompanies||[]).forEach(id=>delete baseC[id]);(ch.delTasks||[]).forEach(id=>delete baseT[id]);if(ch.meta)baseM=sj([ch.meta.gd,ch.meta.cat,ch.meta.cfg]);
+      const u={};(d.companies||[]).forEach(c=>(c.tasks||[]).forEach(t=>u[t.id]=t.u));companies.forEach(c=>c.tasks.forEach(t=>{if(u[t.id])t.u=u[t.id]}));
+      setStatus('Đang lưu…');setTimeout(flush,0);return;
+    }
+    const got={};(d.companies||[]).forEach(c=>(c.tasks||[]).forEach(t=>got[t.id]=t));
+    if(ch.tasks.some(t=>t.deadlineType==='monthly'&&t.day>28&&got[t.id]&&got[t.id].day!==t.day))alert('Máy chủ đang giới hạn ngày hạn tối đa là 28, nên hạn 29, 30, 31 đã bị đổi. Cần sửa giới hạn này trong Apps Script.');
+    applySnapshot(d);setStatus('✓ Đã lưu '+new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}));
+  }catch(e){if(e.message!=='AUTH'){setStatus('⚠ Chưa lưu được, đang thử lại…',true);clearTimeout(retryTimer);retryTimer=setTimeout(flush,6000)}}
+  finally{inflight=false}
+}
+// Đang mở ô chọn người thì chưa vẽ lại
+const picking=()=>Date.now()-selAt<60000&&document.activeElement&&document.activeElement.closest('#companyGrid select');
+async function pullLatest(){
+  if(!TOKEN||dirty||inflight||picking())return;
+  try{const d=await api({action:'sync'});if(!dirty&&!inflight){applySnapshot(d);setStatus('✓ Đã đồng bộ')}}catch(e){}
+}
+setInterval(pullLatest,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pullLatest()});
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+
+// ---------- Đăng nhập ----------
+function applyAuthUI(){
+  const need=!TOKEN,ov=document.getElementById('loginOverlay');
+  document.body.classList.toggle('is-staff',isStaff());
+  ov.classList.toggle('hidden',!need);ov.classList.toggle('flex',need);
+  const chip=document.getElementById('userChip');chip.classList.toggle('hidden',!ME);
+  if(ME)chip.innerText='👤 '+ME.name+'';
+  document.getElementById('logoutBtn').classList.toggle('hidden',!TOKEN);
+}
+function forceLogin(msg){
+  TOKEN=null;ME=null;companies=[];PEOPLE=[];dirty=false;sessionStorage.clear();applyAuthUI();renderCompanies();
+  const e=document.getElementById('loginErr');if(msg){e.innerText=msg;e.classList.remove('hidden')}
+}
+async function initSession(){
+  TOKEN=sessionStorage.getItem('qlcv_token');try{ME=JSON.parse(sessionStorage.getItem('qlcv_user'))}catch(e){ME=null}
+  if(!TOKEN||!ME){TOKEN=null;ME=null;applyAuthUI();renderCompanies();return}
+  applyAuthUI();setStatus('Đang tải…');
+  try{applySnapshot(await api({action:'sync'}));setStatus('✓ Đã đồng bộ')}catch(e){if(e.message!=='AUTH'){setStatus('⚠ Không kết nối được máy chủ',true)}}
+}
+async function handleLogin(e){
+  e.preventDefault();const btn=document.getElementById('loginBtn'),err=document.getElementById('loginErr');
+  btn.disabled=true;btn.innerText='Đang đăng nhập…';err.classList.add('hidden');
+  try{
+    const d=await api({action:'login',user:loginUser.value.trim(),pass:loginPass.value},true);
+    if(!d.ok){err.innerText=d.error||'Đăng nhập thất bại';err.classList.remove('hidden')}
+    else{TOKEN=d.token;ME=d.user;sessionStorage.setItem('qlcv_token',TOKEN);sessionStorage.setItem('qlcv_user',JSON.stringify(ME));loginPass.value='';applyAuthUI();applySnapshot(d);setStatus('✓ Đã đồng bộ')}
+  }catch(x){err.innerText='Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.';err.classList.remove('hidden')}
+  btn.disabled=false;btn.innerText='Đăng nhập';
+}
+async function logout(){
+  if(dirty){try{await flush()}catch(e){}}
+  try{await api({action:'logout'})}catch(e){}
+  forceLogin();hideToast();
+}
+
+// ---------- Quản lý tài khoản (Quản lý) ----------
+async function openUsersModal(){
+  openModal('usersModal');resetUserForm();
+  usersList.innerHTML='<p class="text-slate-400">Đang tải…</p>';
+  try{const d=await api({action:'users'});if(d.ok)renderUsers(d.users);else usersList.innerHTML='<p class="text-rose-600">'+esc(d.error)+'</p>'}catch(e){usersList.innerHTML='<p class="text-rose-600">Không tải được danh sách.</p>'}
+}
+function renderUsers(list){
+  usersList.innerHTML=list.map(u=>`<div class="flex items-center gap-2 bg-slate-50 rounded-xl p-2 ${u.active?'':'opacity-50'}"><div class="flex-1 min-w-0"><b>${esc(u.name)}</b> <span class="text-slate-400">@${esc(u.username)}</span></div><span class="px-2 rounded-full font-bold ${u.role==='admin'?'bg-indigo-100 text-indigo-700':'bg-emerald-100 text-emerald-700'}">${u.role==='admin'?'Quản lý':'Nhân viên'}</span>${u.active?'':'<span class="text-rose-500 font-bold">đã khóa</span>'}<button data-u="${esc(u.username)}" data-n="${esc(u.name)}" data-r="${u.role}" data-a="${u.active?1:0}" onclick="editUser(this)" class="font-bold text-slate-500 hover:text-indigo-600">Sửa</button><button data-u="${esc(u.username)}" onclick="removeUser(this.dataset.u)" class="font-bold text-rose-500">Xóa</button></div>`).join('');
+}
+function resetUserForm(){document.querySelector('#usersModal form').reset();uUser.readOnly=false;uFormTitle.innerText='Thêm tài khoản';uPass.required=true;uPass.placeholder='Mật khẩu (≥ 8 ký tự)'}
+function editUser(b){uUser.value=b.dataset.u;uUser.readOnly=true;uName.value=b.dataset.n;uRole.value=b.dataset.r;uActive.checked=b.dataset.a==='1';uPass.value='';uPass.required=false;uPass.placeholder='Để trống = giữ mật khẩu cũ';uFormTitle.innerText='Sửa tài khoản: '+b.dataset.u}
+async function handleUserSave(e){
+  e.preventDefault();
+  try{const d=await api({action:'saveUser',user:{username:uUser.value.trim(),name:uName.value.trim(),role:uRole.value,password:uPass.value,active:uActive.checked}});
+    if(!d.ok){alert(d.error);return}renderUsers(d.users);resetUserForm();pullLatest()}catch(x){alert('Không kết nối được máy chủ.')}
+}
+async function removeUser(un){
+  if(!confirm('Xóa tài khoản '+un+'? Các việc đã giao cho người này vẫn còn nhưng họ sẽ không đăng nhập được nữa.'))return;
+  try{const d=await api({action:'deleteUser',username:un});if(!d.ok)alert(d.error);else renderUsers(d.users)}catch(x){alert('Không kết nối được máy chủ.')}
+}
+
+window.onload=()=>{renderColorPicker();initSession();try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}};
+setInterval(()=>{if(!picking())renderCompanies()},60000);
+</script></body></html>
+
